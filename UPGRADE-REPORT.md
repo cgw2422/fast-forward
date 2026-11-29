@@ -1,12 +1,97 @@
 # Fast Forward — Platform Upgrade Report
 
 **Branch:** `claude/fast-forward-pwa-vg6063` → merged fast-forward into `main`
-**Head commit:** `48407a7`
-**Scope:** 18 commits, 146 files, +15,786 / −593 lines
+**Head commit:** `d9222cd`
+**Scope:** 21 commits, 174 files, +20,495 / −1,276 lines
 
 ---
 
 ## 1. What was implemented
+
+### Weight and progress photos are private — no exceptions
+
+This overrides every earlier sharing rule. No account can see another
+account's weight, body measurements or progress photos: not a supporter, not a
+family member, not a challenge member, not an administrator. There is no
+toggle, because there is nothing to toggle.
+
+It is enforced by **removal**, in one place (`PRIVATE_FOREVER_MODULES` in
+`src/lib/authz.ts`), at five layers:
+
+1. Those modules are not in `ALL_FAMILY_MODULES`, so the sharing UI cannot
+   offer them and the API rejects them as invalid input (422).
+2. `resolveAccess` strips them from every scope it builds, so a grant row left
+   over from before the rule has no effect.
+3. A viewer's photo-visibility set is empty and `canSeePhoto` returns true only
+   for the owner, so `/api/photos/[id]/file` 404s for everyone else.
+4. The family snapshot no longer queries weight or photos at all — there is no
+   data for a page to render by mistake, and the UI for it was deleted.
+5. The migration switches existing grants off, so the stored state agrees with
+   the rule rather than merely being overridden by it.
+
+Supporters still see what someone chose to share: challenge participation and
+day count, pact streaks, goblin progression, estimated savings, habits,
+activity and personal updates.
+
+### My Pacts: any habit, any goblin, as many as you like
+
+The Pop Pact is generalised and renamed. Ten habit presets (soda, energy
+drinks, candy, fast food, junk food, late-night snacking, mindless snacking,
+caffeine, social media) plus a custom option; eight goblin bodies drawn from
+the original artwork, so an energy-drink goblin is recognisably the same
+creature in a different costume. Each pact has its own name, goblin,
+motivation, dates, eliminate-or-reduce mode, limit, baseline, price, sharing
+preference, history, streaks, savings and milestones.
+
+**Savings are honest by construction.** Only days actually recorded produce a
+saving — a gap in the log is a day we know nothing about, not a win — and each
+recorded day stores the baseline and price in force at the time, so correcting
+either later never rewrites what is already banked. Projections are computed
+and labelled separately. Two pacts covering the same habit count the overlap
+once rather than twice.
+
+**Milestones** come in four kinds, deliberately distinct: consecutive-day
+streaks (1, 3, 7, 14, 30, 60, 90, 180, 365), cumulative days kept, money
+(\$10 → \$5,000) and items avoided (10 → 1,000). Money and item badges only
+exist for pacts that track money. A setback resets the streak and nothing
+else: every milestone earned stays earned, and the dashboard says so.
+
+**The goblin** progresses with the streak — smug, rattled, furious, fading,
+beaten — and previously unlocked stages stay visible. It never mocks a
+setback; the worst it does is go back to smug.
+
+### Share My Win
+
+A graphic studio that draws on the device: square (1080×1080), story
+(1080×1920) and landscape (1200×630), light or dark, with optional logo, name,
+challenge name and date. Pact milestones, savings, items avoided, streaks,
+challenge progress, challenge completion, activity, and one or two progress
+photos for a before-and-after. Native share sheet via the Web Share API where
+available, download and copy-caption everywhere else. Suggested captions
+match the examples in the brief.
+
+Nothing is uploaded, no public URL is minted, and generating a graphic changes
+no internal permission. Weight is excluded from every graphic unless the
+person ticks the box for that one export, and the studio says plainly that
+anything shared externally cannot be recalled.
+
+### Start Over
+
+Two separate doors under Settings:
+
+- **Restart setup** — the whole wizard again, with every entry kept.
+- **Reset all my data** — permanently erases tracking data across every
+  module, including photo files in storage, and returns the person to the
+  start of onboarding.
+
+The destructive one lists exactly what goes and what stays, offers a full
+export first, needs the password re-entered plus the word `RESET`, and then a
+final confirmation. It runs server-side, is scoped to the requesting account
+with no parameter for anyone else's, and keeps the account, credentials,
+display name, profile picture, permissions, every relationship and challenge
+membership (leaving is a separate tick box). Old updates vanish from supporter
+feeds; reminder preferences are cleared so nothing fires for a reset account
+until they set up again.
 
 ### Personalised first-time setup
 
@@ -231,6 +316,9 @@ recent backup exists before the deploy finishes rolling out.**
 | `/invitations` | Accept or decline invitations sent to your account |
 | `/settings/dashboard` | Reorder and hide dashboard cards |
 | `/welcome` | The setup wizard (also `/welcome?again=1` to re-run it) |
+| `/pacts`, `/pacts/new`, `/pacts/[id]`, `/pacts/[id]/edit`, `/pacts/[id]/craving` | My Pacts |
+| `/share` | The Share My Win studio |
+| `/settings/start-over` | Restart setup, or reset everything |
 
 Plus `error.tsx` and `not-found.tsx` boundaries so a failure keeps you inside
 the app instead of showing a blank screen.
@@ -272,9 +360,10 @@ the app instead of showing a blank screen.
 | `tests/reminders.test.ts` | 20 checks pass |
 | `tests/food.test.ts` | 17 checks pass |
 | `tests/progress.test.ts` | 15 checks pass (new) |
-| `tests/authz.test.ts` | 31 checks pass |
-| `tests/energy.test.ts` | 43 checks pass (new) |
-| `tests/authz-http.test.ts` | **85 checks pass** (was 39) |
+| `tests/authz.test.ts` | 37 checks pass |
+| `tests/energy.test.ts` | 43 checks pass |
+| `tests/pact.test.ts` | 59 checks pass (new) |
+| `tests/authz-http.test.ts` | **106 checks pass** (was 39) |
 
 Beyond the suites, exercised against a running server with a real browser:
 
@@ -293,6 +382,19 @@ Beyond the suites, exercised against a running server with a real browser:
 - Account deletion: wrong password → 403, wrong confirmation → 422, correct →
   account gone and the session dead.
 - Light and dark themes on Today, Progress and Settings.
+- Creating a pact through the UI, with the savings projection updating live,
+  then recording a day and seeing the milestone celebration fire.
+- A setback: the streak reset to day one while all eight earned milestones and
+  the banked savings stayed exactly where they were.
+- Multiple pacts at once, including a reduce-style one where staying under the
+  limit and going over it produce different recorded statuses.
+- A supporter seeing a shared pact's streak and milestones, and seeing no
+  weight figure or photo anywhere.
+- The share studio drawing all three formats, both themes, with and without a
+  photo, and downloading a real PNG.
+- A full reset on a throwaway account: every module emptied, the account,
+  name, relationship and challenge membership intact, the supporter's own
+  account untouched, and the next request redirected to setup.
 - The whole setup wizard, both paths: a participant through all eight screens,
   a supporter through three.
 - Leaving setup mid-question, closing the browser, signing in again, and
@@ -328,6 +430,11 @@ Beyond the suites, exercised against a running server with a real browser:
    not. Completion is now the last write.
 10. **Sharing switches mapped to module names that do not exist**, which threw
     on finishing setup; they now map to the real `FamilyModule` values.
+11. **`emptyDraft` lived in a client component** and was called from a server
+    one, so `/pacts/new` returned a 500. The plain-data helper moved to its own
+    module.
+12. **The reset rate limit counted failed password attempts**, so three typos
+    locked someone out of resetting for an hour. Raised to ten per hour.
 
 ---
 
@@ -366,6 +473,8 @@ the repository.
 | **Email** | None, by design. Password resets are administrator-generated links. |
 | **Rate limiting** | In-memory and per-instance. Correct for one Railway service; weaker if you ever scale out. |
 | **Workout templates** | The `WorkoutTemplate` / `WorkoutTemplateExercise` tables remain unused. Workouts themselves work; templates were not in scope and I did not want to ship a half-feature. |
+| **Facebook / Instagram buttons** | There are no per-network share buttons, because posting to them requires paid API integrations the brief rules out. The native share sheet covers them on a phone — it lists whichever apps are installed — and download plus copy-caption covers desktop. |
+| **Celebration animation** | A milestone pops up with the badge and its message; there is no confetti animation. |
 | **`FamilyInvite` table** | Now unused but deliberately **not dropped** — no destructive migrations. |
 | **Dashboard reordering** | Up/down buttons rather than drag-and-drop. More reliable on touch, and accessible by keyboard. |
 
@@ -406,6 +515,18 @@ the repository.
     control stays where it was, in Settings, and the wizard says so.
 16. **Macros are separate modules.** Someone can count protein without being
     shown carbs, fat, fibre and sodium they never asked for.
+17. **The legacy `PopPact` tables are copied, not moved.** The new system reads
+    from `Pact`; the old rows stay as a safety net and are only deleted when
+    someone explicitly resets their own data.
+18. **Overlapping pacts take the larger saving, not the sum.** Someone with a
+    soda pact and a junk-food pact has not saved the same purchase twice, and
+    the overview says when it has done this.
+19. **A missing day is neither a win nor a failure.** Savings and the kept-day
+    count come only from recorded days; the streak runs from its anchor. This
+    is the single rule that keeps the money figure honest.
+20. **Photo visibility levels were kept, not deleted.** They no longer grant
+    anyone else access, but they still govern what the owner may include in
+    their own exported graphic.
 
 ---
 
