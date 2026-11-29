@@ -316,6 +316,64 @@ console.log('\nPresets are starting points, not categories');
   truthy('every unit has quick adds', Object.values(UNITS).every((unit) => unit.quickAdd.length > 0));
 }
 
+console.log('\nA unit somebody typed is pluralised sensibly');
+{
+  const chapters = base({ unit: 'CUSTOM', unitLabel: 'chapters', goalType: 'BUILD', target: 2 });
+  const vocab = vocabularyFor(chapters);
+  check('an already-plural label is left alone', vocab.unitName(2), 'chapters');
+  check('and still reads right for one', vocab.unitName(1), 'chapters');
+  check('the sentence uses it', vocab.targetSentence, 'At least 2 chapters a day');
+
+  const lap = vocabularyFor(base({ unit: 'CUSTOM', unitLabel: 'lap', goalType: 'BUILD', target: 3 }));
+  check('a singular label is pluralised', lap.unitName(3), 'laps');
+  check('and kept singular for one', lap.unitName(1), 'lap');
+
+  const glass = vocabularyFor(base({ unit: 'CUSTOM', unitLabel: 'glass', goalType: 'REDUCE', target: 1 }));
+  check('a word ending in s gets es', glass.unitName(2), 'glasses');
+
+  const story = vocabularyFor(base({ unit: 'CUSTOM', unitLabel: 'story', goalType: 'BUILD', target: 2 }));
+  check('a consonant-y becomes ies', story.unitName(2), 'stories');
+}
+
+console.log('\nA weekly goal never says "today"');
+{
+  const weekly = base({
+    name: 'Exercise',
+    goalType: 'BUILD',
+    unit: 'SESSIONS',
+    target: 3,
+    targetPeriod: 'WEEK',
+  });
+  const vocab = vocabularyFor(weekly);
+  check('the sentence is weekly', vocab.targetSentence, 'At least 3 sessions a week');
+  check('and the running total is this week', vocab.periodNoun, 'this week');
+
+  const daily = vocabularyFor(base({ goalType: 'REDUCE', unit: 'MINUTES', target: 30 }));
+  check('a daily goal says today', daily.periodNoun, 'today');
+  check('and offers a zero for today', daily.zeroButton, 'None today');
+}
+
+console.log('\nA yes/no habit has nothing to count');
+{
+  const prayer = base({ name: 'Prayer', goalType: 'BUILD', unit: 'DONE', target: 1 });
+  const vocab = vocabularyFor(prayer);
+  check('it is marked as yes/no', vocab.yesNo, true);
+  check('the sentence is plain', vocab.targetSentence, 'Every day');
+  check('an amount reads as done', vocab.amount(1), 'done');
+  check('and zero as not yet', vocab.amount(0), 'not yet');
+  check('doing it counts', outcomeFor(prayer, { date: '2026-06-08', amount: 1 }), 'SUCCESS');
+  check(
+    'a finished day with nothing is short',
+    outcomeFor(prayer, { date: '2026-06-08', amount: 0 }),
+    'SHORT'
+  );
+  check(
+    'but today with nothing is simply not finished',
+    outcomeFor(prayer, { date: '2026-06-08', amount: null }, { isToday: true }),
+    'IN_PROGRESS'
+  );
+}
+
 console.log('\nA finished day keeps the verdict it was recorded with');
 {
   // Someone logged 25 minutes under a 30-minute limit, then tightened the

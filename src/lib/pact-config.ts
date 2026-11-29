@@ -166,6 +166,10 @@ export type PactVocabulary = {
   countsUp: boolean;
   /** True when the only meaningful amount is zero. */
   zeroOnly: boolean;
+  /** "today" or "this week" — the period the running total covers. */
+  periodNoun: 'today' | 'this week';
+  /** True when there is nothing to count: the day is done or it is not. */
+  yesNo: boolean;
 };
 
 function pluralise(amount: number, one: string, many: string): string {
@@ -191,6 +195,7 @@ export function vocabularyFor(config: PactConfig): PactVocabulary {
   };
 
   const periodWord = config.targetPeriod === 'WEEK' ? 'a week' : 'a day';
+  const periodNoun: 'today' | 'this week' = config.targetPeriod === 'WEEK' ? 'this week' : 'today';
   const lowerName = (config.habitNoun?.trim() || config.name.trim()).toLowerCase();
 
   const showMoney = config.trackMoney && (config.costPerUnit ?? 0) > 0;
@@ -210,6 +215,8 @@ export function vocabularyFor(config: PactConfig): PactVocabulary {
       remainingWord: null,
       countsUp: false,
       zeroOnly: true,
+      periodNoun,
+      yesNo: config.unit === 'DONE',
     };
   }
 
@@ -232,6 +239,8 @@ export function vocabularyFor(config: PactConfig): PactVocabulary {
       remainingWord: 'to go',
       countsUp: true,
       zeroOnly: false,
+      periodNoun,
+      yesNo: config.unit === 'DONE',
     };
   }
 
@@ -241,7 +250,7 @@ export function vocabularyFor(config: PactConfig): PactVocabulary {
     amount,
     unitShort: spec.short,
     recordPrompt: `Log your ${lowerName}`,
-    zeroButton: config.unit === 'DONE' ? null : `None today`,
+    zeroButton: config.unit === 'DONE' ? null : `None ${periodNoun}`,
     amountButton: `Add ${unitName(2)}`,
     targetSentence: `Up to ${amount(target)} ${periodWord}`,
     successWord: 'within limit',
@@ -250,13 +259,23 @@ export function vocabularyFor(config: PactConfig): PactVocabulary {
     remainingWord: 'remaining',
     countsUp: false,
     zeroOnly: false,
+    periodNoun,
+    yesNo: config.unit === 'DONE',
   };
 }
 
+/**
+ * A plural for a unit somebody typed. People usually type the plural already
+ * ("chapters", "laps"), so a word that is already plural is left alone rather
+ * than becoming "chapterses".
+ */
 function pluraliseCustom(word: string): string {
-  if (/(s|x|z|ch|sh)$/i.test(word)) return `${word}es`;
-  if (/[^aeiou]y$/i.test(word)) return `${word.slice(0, -1)}ies`;
-  return `${word}s`;
+  const trimmed = word.trim();
+  if (/(ss|us|is)$/i.test(trimmed)) return `${trimmed}es`;
+  if (/s$/i.test(trimmed)) return trimmed;
+  if (/(x|z|ch|sh)$/i.test(trimmed)) return `${trimmed}es`;
+  if (/[^aeiou]y$/i.test(trimmed)) return `${trimmed.slice(0, -1)}ies`;
+  return `${trimmed}s`;
 }
 
 /* --------------------------------------------------------- day outcomes */

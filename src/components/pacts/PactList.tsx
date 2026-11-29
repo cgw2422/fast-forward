@@ -88,7 +88,7 @@ export function PactList({
             </p>
             <p className="text-[11px] text-slate">
               Best {pact.longestStreak} · {pact.milestones} milestone{pact.milestones === 1 ? '' : 's'}
-              {pact.trackMoney ? ` · ${money(pact.savedTotal)} saved` : ''}
+              {pact.trackMoney && pact.savedTotal > 0 ? ` · ${money(pact.savedTotal)} saved` : ''}
             </p>
           </div>
           {!pact.recordedToday ? (

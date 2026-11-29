@@ -56,6 +56,8 @@ export type DashboardData = {
   };
   /** Today's total, or null when nothing is recorded yet. */
   todayAmount: number | null;
+  /** The figure for the goal's own period: today, or the week so far. */
+  periodAmount: number | null;
   entries: PactEntryRow[];
 };
 
@@ -137,6 +139,7 @@ export function PactDashboard({ pact, data }: { pact: DashboardPact; data: Dashb
             pactId={pact.id}
             config={data.config}
             today={data.todayAmount}
+            period={data.periodAmount}
             entries={data.entries}
             recordedToday={data.recordedToday}
           />

@@ -7,7 +7,8 @@
  */
 import { PrismaClient } from '@prisma/client';
 import { resolveAccess, visibilitiesFor, ALL_FAMILY_MODULES } from '../src/lib/authz';
-import { DEFAULT_PERMISSIONS } from '../src/lib/authz';
+import { DEFAULT_PERMISSIONS, PRIVATE_FOREVER_MODULES } from '../src/lib/authz';
+import { getFamilySnapshot } from '../src/lib/family-data';
 import type { PhotoVisibility } from '@prisma/client';
 
 const prisma = new PrismaClient();
@@ -153,6 +154,98 @@ async function main() {
   check('son may message his owner', Boolean(sonToOwner && sonToOwner.role !== 'OWNER'), true);
   const sonToStranger = await resolveAccess(son.id, stranger.id);
   check('son may NOT message an unrelated user', sonToStranger, null);
+
+  console.log('\nThe defaults never hand out anything private');
+  {
+    for (const role of ['ADULT_VIEWER', 'FAMILY_VIEWER'] as const) {
+      const granted = DEFAULT_PERMISSIONS[role];
+      for (const module of PRIVATE_FOREVER_MODULES) {
+        check(`${role} default excludes ${module}`, granted.includes(module), false);
+      }
+      // A journal is not something anyone is given by default. It can be
+      // shared on purpose; it is never shared by accident.
+      check(`${role} default excludes the journal`, granted.includes('DAILY_CHECKIN'), false);
+    }
+    // There is no module for food, calories or vitals at all, so no grant
+    // can ever expose them.
+    for (const absent of ['FOOD', 'CALORIES', 'VITALS', 'JOURNAL', 'BLOOD_PRESSURE']) {
+      check(
+        `no sharable module called ${absent}`,
+        (ALL_FAMILY_MODULES as string[]).includes(absent),
+        false
+      );
+    }
+  }
+
+  console.log('\nThe snapshot a supporter is served carries no private data');
+  {
+    // Everything grantable, granted — the worst case a participant could
+    // configure — and then checked for what must still not be there.
+    const everything = await link(stranger.id, outsider.id, 'ADULT_VIEWER', ALL_FAMILY_MODULES);
+    const scope = await resolveAccess(outsider.id, stranger.id);
+    if (!scope) throw new Error('expected a scope');
+    const snapshot = await getFamilySnapshot(scope, 'America/Chicago');
+
+    check('no photos are included', snapshot.photos.length, 0);
+    check('no weight comparison is included', snapshot.weightProgress, null);
+    const keys = Object.keys(snapshot);
+    for (const forbidden of ['weight', 'weightKg', 'calories', 'food', 'vitals', 'checkIn', 'journal']) {
+      check(`the payload has no "${forbidden}" key`, keys.includes(forbidden), false);
+    }
+    const serialised = JSON.stringify(snapshot);
+    check('and nothing weight-shaped leaked into it', /"weightKg"|"bodyFat"|"calorie/i.test(serialised), false);
+    await prisma.familyRelationship.delete({ where: { id: everything.id } });
+  }
+
+  console.log('\nBoth roles at once, and support running both ways');
+  {
+    // Two people who each track their own things and support each other.
+    const a = await makeUser(`dual-a-${stamp}@t.test`, 'OWNER');
+    const b = await makeUser(`dual-b-${stamp}@t.test`, 'OWNER');
+    const aToB = await link(a.id, b.id, 'ADULT_VIEWER', ['POP_PACT', 'WALKING']);
+    const bToA = await link(b.id, a.id, 'FAMILY_VIEWER', ['MILESTONES']);
+
+    const bSeesA = await resolveAccess(b.id, a.id);
+    const aSeesB = await resolveAccess(a.id, b.id);
+    check('b can see what a shared', bSeesA?.modules.has('POP_PACT'), true);
+    check('and only that', bSeesA?.modules.has('MILESTONES'), false);
+    check('a can see what b shared', aSeesB?.modules.has('MILESTONES'), true);
+    check('and only that', aSeesB?.modules.has('POP_PACT'), false);
+    check('neither writes to the other', [bSeesA?.canWrite, aSeesB?.canWrite].join(','), 'false,false');
+    check('participating does not make them "self"', bSeesA?.isSelf, false);
+    check('nor does supporting expose weight', bSeesA?.modules.has('WEIGHT'), false);
+
+    // One of them stops participating entirely: the relationships stand.
+    await prisma.user.update({ where: { id: b.id }, data: { isParticipant: false } });
+    const stillThere = await resolveAccess(b.id, a.id);
+    check('a supporter who tracks nothing still sees what was shared', stillThere?.modules.has('POP_PACT'), true);
+
+    // And starts again later, without a new account.
+    await prisma.user.update({ where: { id: b.id }, data: { isParticipant: true } });
+    const back = await prisma.familyRelationship.findMany({
+      where: { OR: [{ ownerId: b.id }, { viewerId: b.id }], enabled: true },
+    });
+    check('and keeps both relationships on the way back', back.length, 2);
+
+    await prisma.familyRelationship.deleteMany({ where: { id: { in: [aToB.id, bToA.id] } } });
+    await prisma.user.deleteMany({ where: { id: { in: [a.id, b.id] } } });
+  }
+
+  console.log('\nAn administrator gains nothing by being one');
+  {
+    const admin = await prisma.user.create({
+      data: {
+        email: `admin-${stamp}@t.test`,
+        name: 'admin',
+        passwordHash: 'x',
+        accountType: 'OWNER',
+        isAdmin: true,
+      },
+    });
+    check('an admin has no access to a stranger', await resolveAccess(admin.id, owner.id), null);
+    check('and cannot read their photos', await canViewPhoto(admin.id, family.id), false);
+    await prisma.user.delete({ where: { id: admin.id } });
+  }
 
   // Clean up so repeated runs stay isolated.
   await prisma.user.deleteMany({

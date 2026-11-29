@@ -25,6 +25,7 @@ export function PactRecorder({
   pactId,
   config,
   today,
+  period,
   entries,
   recordedToday,
 }: {
@@ -32,6 +33,11 @@ export function PactRecorder({
   config: PactConfig;
   /** Today's total so far, or null when nothing has been recorded. */
   today: number | null;
+  /**
+   * The figure to show against the goal: today for a daily goal, the week so
+   * far for a weekly one. Defaults to today when not given.
+   */
+  period?: number | null;
   entries: PactEntryRow[];
   recordedToday: boolean;
 }) {
@@ -39,7 +45,8 @@ export function PactRecorder({
   const { toast } = useToast();
   const vocab = vocabularyFor(config);
   const spec = UNITS[config.unit] ?? UNITS.CUSTOM;
-  const progress = progressFor(config, today, { isToday: true });
+  const shown = period === undefined ? today : period;
+  const progress = progressFor(config, shown, { isToday: true });
 
   const [busy, setBusy] = useState(false);
   const [custom, setCustom] = useState('');
@@ -147,9 +154,73 @@ export function PactRecorder({
     );
   }
 
+  /* ----------------------------------------------- yes/no habits */
+
+  // Nothing to count: the period is either done or it is not, so a progress
+  // bar and quick-add amounts would be inventing precision that is not there.
+  if (config.unit === 'DONE') {
+    const done = (shown ?? 0) > 0;
+    return (
+      <section className="ff-card">
+        <div className="mb-1 flex items-baseline justify-between gap-2">
+          <span className="ff-label">{vocab.recordPrompt}</span>
+          <span className="text-[11px] text-slate">{vocab.targetSentence}</span>
+        </div>
+
+        {done ? (
+          <div className="mb-2.5 flex items-center gap-2 rounded-xl border border-mint/30 bg-mint/[0.07] px-3 py-2.5 text-[12px] font-bold text-mint">
+            <Icon name="check" size={14} />
+            Done {vocab.periodNoun}.
+          </div>
+        ) : null}
+
+        <button
+          disabled={busy}
+          onClick={() => (done ? undefined : add(1))}
+          aria-pressed={done}
+          className={`w-full py-3 text-[13px] ${
+            done ? 'ff-btn-secondary' : 'ff-btn-primary'
+          } disabled:opacity-50`}
+        >
+          {done ? 'Already recorded' : 'Did it today'}
+        </button>
+
+        <EntryList
+          entries={entries}
+          vocab={vocab}
+          busy={busy}
+          onEdit={(entry) => {
+            setEditing(entry);
+            setEditAmount(String(entry.amount));
+          }}
+          onDelete={(entry) => send({ action: 'delete_entry', entryId: entry.id }, 'Removed')}
+        />
+        <EditSheet
+          entry={editing}
+          amount={editAmount}
+          onAmount={setEditAmount}
+          unitShort={vocab.unitShort}
+          busy={busy}
+          onClose={() => setEditing(null)}
+          onSave={async () => {
+            if (!editing) return;
+            const value = Number(editAmount);
+            if (!Number.isFinite(value) || value < 0) {
+              toast('Enter an amount', 'error');
+              return;
+            }
+            if (await send({ action: 'edit_entry', entryId: editing.id, amount: value }, 'Updated')) {
+              setEditing(null);
+            }
+          }}
+        />
+      </section>
+    );
+  }
+
   /* ------------------------------------------- limits and build targets */
 
-  const used = today ?? 0;
+  const used = shown ?? 0;
   const target = config.target ?? 0;
   const over = config.goalType === 'REDUCE' && target > 0 && used > target;
   const met = config.goalType === 'BUILD' && used >= target;
@@ -187,11 +258,13 @@ export function PactRecorder({
           </div>
           <p className="mt-1.5 text-[11px] text-slate">
             {over
-              ? `${vocab.amount(used - target)} over today. Tomorrow starts at zero again.`
+              ? `${vocab.amount(used - target)} over ${vocab.periodNoun}. ${
+                  config.targetPeriod === 'WEEK' ? 'Next week' : 'Tomorrow'
+                } starts at zero again.`
               : progress.remaining !== null && progress.remaining > 0
                 ? `${vocab.amount(progress.remaining)} ${vocab.remainingWord}`
                 : config.goalType === 'BUILD'
-                  ? 'Target reached today.'
+                  ? `Target reached ${vocab.periodNoun}.`
                   : 'Right on your limit.'}
           </p>
         </>

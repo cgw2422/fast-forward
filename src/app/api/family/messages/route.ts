@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/auth';
-import { resolveAccess, NotFoundError } from '@/lib/authz';
+import { resolveAccess, InvalidInputError, NotFoundError } from '@/lib/authz';
 import {
   encouragementNotification,
   isAcknowledgement,
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     if (!scope || scope.role === 'OWNER') throw new NotFoundError();
 
     const prepared = prepareEncouragement(body);
-    if (!prepared) return fail('Write something first', 422);
+    if (!prepared) throw new InvalidInputError('Write something first');
     const trimmed = kind === 'ENCOURAGEMENT' ? prepared.body : body.trim();
 
     const message = await prisma.familyMessage.create({
@@ -124,7 +124,9 @@ export async function PATCH(request: Request) {
     } else if (input.action === 'set_pinned') {
       await prisma.familyMessage.update({ where: { id: message.id }, data: { pinned: input.pinned } });
     } else if (input.action === 'acknowledge') {
-      if (!isAcknowledgement(input.reaction)) return fail('Not one of the reactions', 422);
+      if (!isAcknowledgement(input.reaction)) {
+        throw new InvalidInputError('Not one of the reactions');
+      }
       await prisma.familyMessage.update({
         where: { id: message.id },
         data: {

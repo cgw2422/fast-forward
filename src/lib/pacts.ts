@@ -15,7 +15,7 @@ import {
   unlockedStages,
   type RecordedDay,
 } from './pact-math';
-import { pactStats } from './pact-stats';
+import { pactStats, weekKey } from './pact-stats';
 import {
   PACT_PRESETS,
   habitNounFor,
@@ -152,6 +152,19 @@ export async function summarisePact(pact: Pact, timezone: string) {
   });
   const todayDay = days.find((d) => ymd(d.date, 'UTC') === todayString) ?? null;
 
+  // A weekly target is measured over its week, not over today: three sessions
+  // a week means three by Sunday, whatever any single day holds.
+  const weekStart = weekKey(todayString);
+  const weekRows = recorded.filter((day) => weekKey(day.date) === weekStart);
+  const periodAmount =
+    config.targetPeriod === 'WEEK'
+      ? weekRows.length > 0
+        ? weekRows.reduce((sum, day) => sum + day.itemsConsumed, 0)
+        : null
+      : todayDay
+        ? todayDay.itemsConsumed
+        : null;
+
   return {
     pact,
     config,
@@ -165,6 +178,12 @@ export async function summarisePact(pact: Pact, timezone: string) {
     unlockedGoblins: unlockedStages(streak.longestStreak),
     recordedToday: todayDay !== null,
     todayAmount: todayDay ? todayDay.itemsConsumed : null,
+    /**
+     * The figure the interface should show against the goal: today for a
+     * daily goal, the week so far for a weekly one. Null when the period
+     * holds no record at all.
+     */
+    periodAmount,
     todayEntries: todayEntries.map((entry) => ({
       id: entry.id,
       amount: entry.amount,

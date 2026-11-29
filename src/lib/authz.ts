@@ -21,6 +21,19 @@ export class ForbiddenError extends Error {
   }
 }
 
+/**
+ * Input that parsed but is not acceptable — a reaction that is not one of the
+ * offered ones, a message with nothing in it. Thrown rather than returned,
+ * because returning `fail()` from inside `handler` would wrap the response in
+ * another one and answer 200.
+ */
+export class InvalidInputError extends Error {
+  constructor(message = 'That input is not valid') {
+    super(message);
+    this.name = 'InvalidInputError';
+  }
+}
+
 /** Restricted resources 404 rather than 403 so their existence stays hidden. */
 export class NotFoundError extends Error {
   constructor(message = 'Not found') {

@@ -122,6 +122,7 @@ export default async function PactPage({ params }: { params: Promise<{ id: strin
             reclaimed: summary.stats.reclaimed,
           },
           todayAmount: summary.todayAmount,
+          periodAmount: summary.periodAmount,
           entries: summary.todayEntries,
         }}
       />

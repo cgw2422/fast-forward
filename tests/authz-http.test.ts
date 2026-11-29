@@ -40,6 +40,15 @@ async function call(
   };
 }
 
+async function patchJson(path: string, data: unknown, jar?: Jar) {
+  return call(path, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+    jar,
+  });
+}
+
 async function postJson(path: string, data: unknown, jar?: Jar) {
   return call(path, {
     method: 'POST',
@@ -425,6 +434,126 @@ async function main() {
     }
   }
 
+  console.log('\nPact entries are as private as the pact');
+  {
+    const mine = JSON.parse(
+      (await postJson(
+        '/api/pacts',
+        {
+          action: 'create',
+          name: 'Social media',
+          goblinName: 'Scroll',
+          habitKey: 'SOCIAL_MEDIA',
+          mode: 'REDUCE',
+          unit: 'MINUTES',
+          targetAmount: 30,
+        },
+        owner
+      )).body
+    );
+    check('an owner can create a limit pact', typeof mine.pactId, 'string');
+
+    if (mine.pactId) {
+      check(
+        'the owner can log an amount',
+        (await postJson('/api/pacts', { action: 'add_entry', id: mine.pactId, amount: 15 }, owner)).status,
+        200
+      );
+      check(
+        'an outsider cannot log one',
+        (await postJson('/api/pacts', { action: 'add_entry', id: mine.pactId, amount: 15 }, outsider)).status,
+        404
+      );
+      check(
+        // 403 at the participation gate, before any pact is looked up: the
+        // answer is the same whether or not this pact exists.
+        'a supporter is stopped at the gate',
+        (await postJson('/api/pacts', { action: 'add_entry', id: mine.pactId, amount: 15 }, kid)).status,
+        403
+      );
+      check(
+        'nor edit an entry by guessing an id',
+        (await postJson(
+          '/api/pacts',
+          { action: 'edit_entry', id: mine.pactId, entryId: 'made-up', amount: 1 },
+          outsider
+        )).status,
+        404
+      );
+      check(
+        'nor delete one',
+        (await postJson(
+          '/api/pacts',
+          { action: 'delete_entry', id: mine.pactId, entryId: 'made-up' },
+          outsider
+        )).status,
+        404
+      );
+    }
+  }
+
+  console.log('\nEncouragement follows the same relationship rule');
+  {
+    const ownerSelf = JSON.parse((await call('/api/family/whoami', { jar: owner })).body || '{}');
+    if (ownerSelf.id) {
+      const sent = await postJson(
+        '/api/family/messages',
+        { ownerId: ownerSelf.id, body: 'Keep showing up!', kind: 'ENCOURAGEMENT' },
+        kid
+      );
+      check('a supporter may encourage the person they support', sent.status, 200);
+      check(
+        'an outsider may not',
+        (await postJson(
+          '/api/family/messages',
+          { ownerId: ownerSelf.id, body: 'Keep showing up!', kind: 'ENCOURAGEMENT' },
+          outsider
+        )).status,
+        404
+      );
+      check(
+        'and an empty note is refused',
+        (await postJson(
+          '/api/family/messages',
+          { ownerId: ownerSelf.id, body: '   ', kind: 'ENCOURAGEMENT' },
+          kid
+        )).status,
+        422
+      );
+
+      const messageId = JSON.parse(sent.body || '{}').messageId as string | undefined;
+      if (messageId) {
+        check(
+          'the recipient can say thank you',
+          (await patchJson(
+            '/api/family/messages',
+            { action: 'acknowledge', messageId, reaction: '❤️' },
+            owner
+          )).status,
+          200
+        );
+        check(
+          'but only with one of the offered reactions',
+          (await patchJson(
+            '/api/family/messages',
+            { action: 'acknowledge', messageId, reaction: '💩' },
+            owner
+          )).status,
+          422
+        );
+        check(
+          'and the sender cannot acknowledge their own note',
+          (await patchJson(
+            '/api/family/messages',
+            { action: 'acknowledge', messageId, reaction: '❤️' },
+            kid
+          )).status,
+          404
+        );
+      }
+    }
+  }
+
   console.log('\nResetting only ever touches your own data');
   {
     check(
@@ -509,6 +638,31 @@ async function main() {
   check('viewer hitting /progress is redirected', (await call('/progress', { jar: kid })).status, 307);
   check('viewer hitting /food is redirected', (await call('/food', { jar: kid })).status, 307);
   check('viewer hitting /reports is redirected', (await call('/reports', { jar: kid })).status, 307);
+
+  console.log('\nStarting to participate is a decision about your own account');
+  // Last, because it changes what `kid` is allowed to do.
+  {
+    check(
+      'a supporter may turn their own tracking on',
+      (await postJson('/api/account/participate', {}, kid)).status,
+      200
+    );
+    check(
+      'and it is idempotent',
+      (await postJson('/api/account/participate', {}, kid)).status,
+      200
+    );
+    check(
+      'a signed-out request cannot',
+      (await postJson('/api/account/participate', {})).status,
+      401
+    );
+  }
+
+
+  console.log('\nAnd afterwards they can reach their own tracking');
+  check('the former supporter can now load /today', (await call('/today', { jar: kid })).status, 200);
+  check('and still supports who they supported', (await call('/people', { jar: kid })).status, 200);
 
   console.log(failed === 0 ? `\n${passed} HTTP authorization checks passed.\n` : `\n${failed} of ${passed + failed} FAILED.\n`);
   process.exit(failed === 0 ? 0 : 1);

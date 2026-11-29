@@ -189,7 +189,9 @@ async function TodayContent() {
     .reduce((sum, summary) => sum + summary.savings.savedThisWeek, 0);
 
   const pactVocab = primary ? vocabularyFor(primary.config) : null;
-  const pactProgress = primary ? progressFor(primary.config, primary.todayAmount, { isToday: true }) : null;
+  const pactProgress = primary
+    ? progressFor(primary.config, primary.periodAmount, { isToday: true })
+    : null;
   const pactCard = primary && pactVocab
     ? {
         id: primary.pact.id,
@@ -203,14 +205,22 @@ async function TodayContent() {
         goalType: primary.config.goalType,
         unitOfTime: primary.stats.unitOfTime,
         goalSentence: pactVocab.targetSentence,
-        todayLabel:
-          pactProgress && pactProgress.target !== null && pactProgress.target > 0 && primary.todayAmount !== null
-            ? `${pactVocab.amount(pactProgress.used)} of ${pactVocab.amount(pactProgress.target)} today`
+        todayLabel: pactVocab.yesNo
+          ? primary.periodAmount !== null && primary.periodAmount > 0
+            ? `Done ${pactVocab.periodNoun}`
+            : null
+          : pactProgress &&
+              pactProgress.target !== null &&
+              pactProgress.target > 0 &&
+              primary.periodAmount !== null
+            ? `${pactVocab.amount(pactProgress.used)} of ${pactVocab.amount(
+                pactProgress.target
+              )} ${pactVocab.periodNoun}`
             : null,
         // One-tap amounts, in this pact's unit. An abstinence pact has none:
         // there is nothing to add up to.
         quickAdd:
-          primary.config.goalType === 'ABSTAIN'
+          primary.config.goalType === 'ABSTAIN' || pactVocab.yesNo
             ? []
             : pactVocab.quickAdd.slice(0, 2).map((amount) => ({
                 amount,

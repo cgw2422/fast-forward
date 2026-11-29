@@ -17,7 +17,7 @@ export default async function PactsPage() {
         combined={combined}
         pacts={summaries.map((s) => {
           const vocab = vocabularyFor(s.config);
-          const progress = progressFor(s.config, s.todayAmount, { isToday: true });
+          const progress = progressFor(s.config, s.periodAmount, { isToday: true });
           return {
           id: s.pact.id,
           name: s.pact.name,
@@ -36,9 +36,14 @@ export default async function PactsPage() {
           unitOfTime: s.stats.unitOfTime,
           // Only where there is an amount to show: an abstinence pact has
           // nothing to count up to.
-          todayLabel:
-            progress.target !== null && progress.target > 0 && s.todayAmount !== null
-              ? `${vocab.amount(progress.used)} of ${vocab.amount(progress.target)} today`
+          todayLabel: vocab.yesNo
+            ? s.periodAmount !== null && s.periodAmount > 0
+              ? `Done ${vocab.periodNoun}`
+              : null
+            : progress.target !== null && progress.target > 0 && s.periodAmount !== null
+              ? `${vocab.amount(progress.used)} of ${vocab.amount(progress.target)} ${
+                  vocab.periodNoun
+                }`
               : null,
           };
         })}
