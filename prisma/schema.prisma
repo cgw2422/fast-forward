@@ -705,6 +705,15 @@ model NotificationPreference {
   /// Encouragement from family. Sent the moment it arrives — a person reaching
   /// out is not the app nagging, so it is not held for quiet hours.
   familyMessagesEnabled Boolean @default(true)
+  sharedUpdatesEnabled  Boolean @default(true)
+  foodLogEnabled        Boolean @default(false)
+  foodLogTime           String  @default("19:30")
+  weighInEnabled        Boolean @default(false)
+  weighInTime           String  @default("07:00")
+  photoReminderEnabled  Boolean @default(false)
+  weeklyReportEnabled   Boolean @default(true)
+  checkInEnabled        Boolean @default(false)
+  checkInTime           String  @default("20:30")
 
   eveningCheckEnabled Boolean @default(true)
   eveningCheckTime    String  @default("21:00")
