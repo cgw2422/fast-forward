@@ -37,15 +37,29 @@ export async function POST(request: Request) {
 
     switch (input.action) {
       case 'invite': {
+        // If the address already has an account, address the invitation to it:
+        // they then accept or decline in the app rather than signing up again,
+        // which is how a supporter becomes a participant without losing
+        // anything they already have.
+        const existing = input.email
+          ? await prisma.user.findUnique({
+              where: { email: input.email.toLowerCase() },
+              select: { id: true },
+            })
+          : null;
+
         const { code } = await createInvitation({
           createdById: admin.id,
           kind: input.kind,
           name: input.name,
           email: input.email ?? null,
+          targetUserId: existing?.id ?? null,
           linkToUserId: input.linkToUserId ?? null,
           challengeId: input.challengeId ?? null,
         });
-        return { ok: true, code };
+
+        // A link is no use to someone who already has an account.
+        return existing ? { ok: true, forExistingAccount: true } : { ok: true, code };
       }
 
       case 'revoke_invite': {

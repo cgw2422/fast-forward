@@ -373,6 +373,10 @@ export function AdminDashboard({
                   email: invite.email || undefined,
                 });
                 if (data?.code) setCode(data.code);
+                else if (data?.forExistingAccount) {
+                  setInviteOpen(false);
+                  toast('They already have an account — the invitation is waiting in their app');
+                }
               }}
               className="ff-btn-primary w-full py-3.5"
             >

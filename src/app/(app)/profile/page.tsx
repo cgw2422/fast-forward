@@ -45,7 +45,7 @@ const SECTIONS: Section[] = [
 export default async function ProfilePage() {
   const user = await requireUser();
   const [invitations, relationships] = await Promise.all([
-    pendingInvitationsFor(user.email),
+    pendingInvitationsFor(user.id),
     prisma.familyRelationship.count({ where: { ownerId: user.id, enabled: true } }),
   ]);
 

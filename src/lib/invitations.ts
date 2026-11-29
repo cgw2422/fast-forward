@@ -85,10 +85,27 @@ export async function peekInvitation(code: string) {
  * one was attached. Runs in a transaction so a code cannot be half-redeemed.
  */
 export async function acceptInvitation(code: string, userId: string) {
-  const tokenHash = hashToken(code);
+  return applyInvitation({ tokenHash: hashToken(code) }, userId);
+}
 
+/**
+ * Accepting an invitation sent to an account that already exists. The raw code
+ * was never shown to them — it went to whoever sent it — so acceptance is by
+ * id, scoped to the person it was addressed to.
+ */
+export async function acceptPendingInvitation(invitationId: string, userId: string) {
+  return applyInvitation({ id: invitationId, targetUserId: userId }, userId);
+}
+
+async function applyInvitation(
+  where: { tokenHash: string } | { id: string; targetUserId: string },
+  userId: string
+) {
   return prisma.$transaction(async (tx) => {
-    const invitation = await tx.invitation.findUnique({ where: { tokenHash } });
+    const invitation =
+      'tokenHash' in where
+        ? await tx.invitation.findUnique({ where: { tokenHash: where.tokenHash } })
+        : await tx.invitation.findFirst({ where });
     if (!invitation) return { ok: false as const, reason: 'invalid' as const };
     if (invitation.status !== 'PENDING') return { ok: false as const, reason: 'used' as const };
     if (invitation.expiresAt.getTime() < Date.now()) return { ok: false as const, reason: 'expired' as const };

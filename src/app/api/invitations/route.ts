@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
 import { handler, fail } from '@/lib/api';
-import { acceptInvitation, declineInvitation } from '@/lib/invitations';
+import { acceptInvitation, acceptPendingInvitation, declineInvitation } from '@/lib/invitations';
 import { NotFoundError } from '@/lib/authz';
 
 const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('accept'), code: z.string().min(1).max(64) }),
+  z.object({ action: z.literal('accept_pending'), invitationId: z.string() }),
   z.object({ action: z.literal('decline'), invitationId: z.string() }),
 ]);
 
@@ -23,7 +24,10 @@ export async function POST(request: Request) {
       return { ok: true };
     }
 
-    const result = await acceptInvitation(input.code, user.id);
+    const result =
+      input.action === 'accept_pending'
+        ? await acceptPendingInvitation(input.invitationId, user.id)
+        : await acceptInvitation(input.code, user.id);
     if (!result.ok) {
       throw new Error(
         result.reason === 'expired'
