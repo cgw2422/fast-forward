@@ -145,6 +145,11 @@ export const POP_DISTRACTIONS: string[] = [
 
 /* ----------------------------------------------------------------- fasting */
 
+/**
+ * Marks a fast can pass through. They are only ever used up to the target the
+ * person chose for that fast, so the list describes what is possible to track,
+ * not what anyone should aim for.
+ */
 export const FAST_MILESTONE_HOURS = [12, 16, 18, 20, 24, 36, 48, 72, 96, 120];
 
 export const FAST_COPY = {

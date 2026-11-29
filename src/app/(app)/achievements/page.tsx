@@ -4,6 +4,7 @@ import { formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { getOrCreatePact, streakDays } from '@/lib/poppact';
 import { POP_ACHIEVEMENTS, MOVE_ACHIEVEMENTS } from '@/lib/copy';
+import { PARTICIPATION_ACHIEVEMENTS, REFLECTION_ACHIEVEMENTS } from '@/lib/achievements';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,17 +17,30 @@ export default async function AchievementsPage() {
   ]);
 
   const unlockedKeys = new Set(unlocked.map((a) => a.key));
+  // Movement unlocks are recorded per day ("move_goal_2026-11-29"), so the
+  // catalogue has to match on the prefix rather than the exact key.
+  const hasMovement = (key: string) => unlocked.some((a) => a.key.startsWith(`${key}_`));
   const days = streakDays(pact, ctx.timezone);
 
   const locked = [
+    ...PARTICIPATION_ACHIEVEMENTS.filter((m) => !unlockedKeys.has(m.key)).map((m) => ({
+      label: m.label,
+      hint: `${m.daysLogged} day${m.daysLogged === 1 ? '' : 's'} with something logged`,
+    })),
+    ...REFLECTION_ACHIEVEMENTS.filter((m) => !unlockedKeys.has(m.key)).map((m) => ({
+      label: m.label,
+      hint: `${m.checkIns} check-in${m.checkIns === 1 ? '' : 's'} written`,
+    })),
     ...POP_ACHIEVEMENTS.filter((m) => !unlockedKeys.has(m.key)).map((m) => ({
       label: m.label,
       hint: `${Math.max(0, m.days - days)} more pop-free days`,
     })),
-    ...MOVE_ACHIEVEMENTS.slice(1).map((m) => ({
-      label: m.label,
-      hint: `${m.minutes} minutes of movement in a day`,
-    })),
+    ...MOVE_ACHIEVEMENTS.slice(1)
+      .filter((m) => !hasMovement(m.key))
+      .map((m) => ({
+        label: m.label,
+        hint: `${m.minutes} minutes of movement in a day`,
+      })),
   ];
 
   return (

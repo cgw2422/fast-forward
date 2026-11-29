@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
 import { handler, fail } from '@/lib/api';
 import { logTimeline, removeTimelineFor } from '@/lib/timeline';
+import { evaluateParticipation } from '@/lib/achievements';
 import { todayKey } from '@/lib/dates';
 
 const rating = z.number().int().min(1).max(5).nullable().optional();
@@ -74,6 +75,7 @@ export async function POST(request: Request) {
       refId: entry.id,
     });
 
-    return { ok: true };
+    const achievement = await evaluateParticipation(ctx.user.id);
+    return { ok: true, achievement };
   });
 }

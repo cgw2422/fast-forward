@@ -6,6 +6,7 @@ import { NotFoundError } from '@/lib/authz';
 import { logTimeline, removeTimelineFor } from '@/lib/timeline';
 import { dayKey } from '@/lib/dates';
 import { scale, touchFood, recipePerServing, type Nutrition } from '@/lib/food';
+import { evaluateParticipation } from '@/lib/achievements';
 
 const slot = z.enum(['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK']);
 const optionalNumber = z.number().nonnegative().nullable().optional();
@@ -78,7 +79,8 @@ export async function POST(request: Request) {
         detail: `${Math.round(created.reduce((s, e) => s + e.calories, 0))} cal · ${meal.items.length} items`,
         refId: created[0]?.id ?? meal.id,
       });
-      return { ok: true, count: created.length };
+      const achievement = await evaluateParticipation(ctx.user.id);
+      return { ok: true, count: created.length, achievement };
     }
 
     /* ---- resolve nutrition from a library food, a recipe, or the body ---- */
@@ -174,7 +176,8 @@ export async function POST(request: Request) {
       refId: entry.id,
     });
 
-    return { ok: true, entryId: entry.id, calories: Math.round(nutrition.calories) };
+    const achievement = await evaluateParticipation(ctx.user.id);
+    return { ok: true, entryId: entry.id, calories: Math.round(nutrition.calories), achievement };
   });
 }
 

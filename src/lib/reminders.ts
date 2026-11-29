@@ -237,7 +237,13 @@ export async function runReminderTick(now = new Date()): Promise<TickResult> {
       });
       if (activeFast) {
         const elapsedHours = (now.getTime() - activeFast.startAt.getTime()) / 3_600_000;
-        const targets = new Set<number>(FAST_MILESTONE_HOURS);
+
+        // Milestones stop at the target the person set for this fast. Beyond
+        // it the app records the time but says nothing: celebrating an hour
+        // nobody chose is encouragement to fast longer, which is not ours to
+        // give. With no target, only the shortest standard marks are used.
+        const ceiling = activeFast.targetHours ?? 24;
+        const targets = new Set<number>(FAST_MILESTONE_HOURS.filter((h) => h <= ceiling));
         if (activeFast.targetHours) targets.add(activeFast.targetHours);
 
         for (const hours of Array.from(targets).sort((a, b) => a - b)) {
