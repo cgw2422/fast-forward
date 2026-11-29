@@ -461,3 +461,5 @@ WHERE id = (
 -- personal tracking toggle, not a sharing permission: it exposes nothing to
 -- anyone else, and it can be switched off again in Settings -> What I track.
 UPDATE "ModuleSetting" SET "enabled" = true WHERE "module" = 'CALORIES';
+
+ALTER TABLE "NotificationPreference" ADD COLUMN IF NOT EXISTS "challengeMilestonesEnabled" BOOLEAN NOT NULL DEFAULT true;

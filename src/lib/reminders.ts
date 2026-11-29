@@ -17,6 +17,7 @@ import {
 import { streakDays, earnedMilestones } from './poppact';
 import { unlockAchievement } from './achievements';
 import { evaluateWaterReminder } from './water-logic';
+import { challengeProgress } from './challenge';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -350,6 +351,124 @@ export async function runReminderTick(now = new Date()): Promise<TickResult> {
       }
     }
 
+    /* ------------------------------------------------------- food log */
+    // A nudge to record the day, never a comment on what or how much was eaten.
+    if (pref.foodLogEnabled && !quiet && timeHasPassed(now, tz, pref.foodLogTime)) {
+      const logged = await prisma.foodLogEntry.count({
+        where: { userId: user.id, date: todayKey(tz) },
+      });
+      if (logged === 0) {
+        const sent = await sendOnce(user.id, `food:${day}`, {
+          kind: 'food',
+          title: 'Log today while you remember',
+          body: `Nothing recorded yet, ${firstName}. A rough entry beats a blank day.`,
+          url: '/food',
+          tag: 'ff-food',
+        });
+        if (sent) {
+          result.sent += 1;
+          result.details.push(`food -> ${user.email}`);
+        }
+      }
+    }
+
+    /* -------------------------------------------------------- weigh-in */
+    if (pref.weighInEnabled && !quiet && timeHasPassed(now, tz, pref.weighInTime)) {
+      const { start, end } = dayRange(now, tz);
+      const weighed = await prisma.weightEntry.count({
+        where: { userId: user.id, loggedAt: { gte: start, lt: end } },
+      });
+      if (weighed === 0) {
+        const sent = await sendOnce(user.id, `weighin:${day}`, {
+          kind: 'weighin',
+          title: 'Step on the scale',
+          body: 'One number, no verdict. The trend is what matters.',
+          url: '/weight',
+          tag: 'ff-weighin',
+        });
+        if (sent) {
+          result.sent += 1;
+          result.details.push(`weighin -> ${user.email}`);
+        }
+      }
+    }
+
+    /* --------------------------------------------------- progress photo */
+    // Weekly, on the same weekday the person started, so it never becomes daily.
+    if (pref.photoReminderEnabled && !quiet && weekdayIndex(now, tz) === 0 && nowMinutes >= 10 * 60) {
+      const since = new Date(now.getTime() - 6 * 86_400_000);
+      const recent = await prisma.progressPhoto.count({
+        where: { userId: user.id, capturedAt: { gte: since } },
+      });
+      if (recent === 0) {
+        const sent = await sendOnce(user.id, `photo:${day}`, {
+          kind: 'photo',
+          title: 'Time for this week\u2019s photo',
+          body: 'Same spot, same light. Future you will want the comparison.',
+          url: '/forward-focus',
+          tag: 'ff-photo',
+        });
+        if (sent) {
+          result.sent += 1;
+          result.details.push(`photo -> ${user.email}`);
+        }
+      }
+    }
+
+    /* ------------------------------------------------------- check-in */
+    if (pref.checkInEnabled && !quiet && timeHasPassed(now, tz, pref.checkInTime)) {
+      const done = await prisma.dailyCheckIn.count({
+        where: { userId: user.id, date: todayKey(tz) },
+      });
+      if (done === 0) {
+        const sent = await sendOnce(user.id, `checkin:${day}`, {
+          kind: 'checkin',
+          title: 'How did today actually go?',
+          body: 'Two taps and a sentence. That is the whole check-in.',
+          url: '/check-in',
+          tag: 'ff-checkin',
+        });
+        if (sent) {
+          result.sent += 1;
+          result.details.push(`checkin -> ${user.email}`);
+        }
+      }
+    }
+
+    /* ---------------------------------------------------- weekly report */
+    // Monday morning, covering the week that just finished.
+    if (pref.weeklyReportEnabled && !quiet && weekdayIndex(now, tz) === 1 && nowMinutes >= 8 * 60) {
+      const sent = await sendOnce(user.id, `weekly:${day}`, {
+        kind: 'weekly',
+        title: 'Your week in review',
+        body: 'Here is how consistently you showed up.',
+        url: '/reports',
+        tag: 'ff-weekly',
+      });
+      if (sent) {
+        result.sent += 1;
+        result.details.push(`weekly -> ${user.email}`);
+      }
+    }
+
+    /* ------------------------------------------------ challenge milestone */
+    if (pref.challengeMilestonesEnabled && !quiet && nowMinutes >= 9 * 60) {
+      const milestone = await challengeMilestoneFor(user.id, tz);
+      if (milestone) {
+        const sent = await sendOnce(user.id, `challenge:${milestone.key}`, {
+          kind: 'challenge',
+          title: milestone.title,
+          body: milestone.body,
+          url: '/challenges',
+          tag: 'ff-challenge',
+        });
+        if (sent) {
+          result.sent += 1;
+          result.details.push(`challenge -> ${user.email}`);
+        }
+      }
+    }
+
     /* ------------------------------------------------- evening recap */
     if (pref.eveningCheckEnabled && timeHasPassed(now, tz, pref.eveningCheckTime)) {
       const summary = await buildEveningSummary(user.id, tz, now);
@@ -368,6 +487,52 @@ export async function runReminderTick(now = new Date()): Promise<TickResult> {
   }
 
   return result;
+}
+
+
+/* ------------------------------------------------------ challenge milestones */
+
+/**
+ * Milestones mark where someone is in the challenge — day one, a quarter in,
+ * halfway, the final week, the last day. Deliberately about time elapsed, not
+ * weight lost or days fasted, and never comparative.
+ */
+export async function challengeMilestoneFor(
+  userId: string,
+  timezone: string
+): Promise<{ key: string; title: string; body: string } | null> {
+  const membership = await prisma.challengeParticipant.findFirst({
+    where: { userId, leftAt: null, paused: false, challenge: { status: 'ACTIVE' } },
+    include: { challenge: true },
+    orderBy: { joinedAt: 'desc' },
+  });
+  if (!membership) return null;
+
+  const { dayNumber, totalDays, daysRemaining, hasStarted, hasEnded } = challengeProgress(
+    membership.challenge,
+    timezone
+  );
+  if (!hasStarted || hasEnded) return null;
+
+  const name = membership.challenge.name;
+  const base = `${membership.challengeId}:${dayNumber}`;
+
+  if (dayNumber === 1) {
+    return { key: base, title: `${name} starts today`, body: 'Day 1. Log one thing and you are already in it.' };
+  }
+  if (dayNumber === Math.round(totalDays * 0.25)) {
+    return { key: base, title: 'A quarter of the way', body: `Day ${dayNumber} of ${totalDays}. Keep the habit, the rest follows.` };
+  }
+  if (dayNumber === Math.round(totalDays * 0.5)) {
+    return { key: base, title: 'Halfway', body: `Day ${dayNumber} of ${totalDays}. Same again and you are done.` };
+  }
+  if (daysRemaining === 7) {
+    return { key: base, title: 'Final week', body: 'Seven days left. Finish the way you started.' };
+  }
+  if (daysRemaining === 0) {
+    return { key: base, title: 'Last day', body: `Day ${totalDays} of ${totalDays}. Your report is waiting tomorrow.` };
+  }
+  return null;
 }
 
 /* --------------------------------------------------------- habit stacking */

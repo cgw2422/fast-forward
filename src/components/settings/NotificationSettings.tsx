@@ -26,6 +26,16 @@ type Settings = {
   fastMilestonesEnabled: boolean;
   habitStackEnabled: boolean;
   familyMessagesEnabled: boolean;
+  sharedUpdatesEnabled: boolean;
+  foodLogEnabled: boolean;
+  foodLogTime: string;
+  weighInEnabled: boolean;
+  weighInTime: string;
+  photoReminderEnabled: boolean;
+  weeklyReportEnabled: boolean;
+  checkInEnabled: boolean;
+  checkInTime: string;
+  challengeMilestonesEnabled: boolean;
   eveningCheckEnabled: boolean;
   eveningCheckTime: string;
 };
@@ -238,12 +248,68 @@ export function NotificationSettings({
             />
           </SettingsGroup>
 
+          <SettingsGroup title="Tracking Reminders">
+            <Toggle
+              label="Log your food"
+              hint="Only if nothing has been logged by this time."
+              checked={settings.foodLogEnabled}
+              onChange={(v) => patch({ foodLogEnabled: v })}
+            />
+            {settings.foodLogEnabled ? (
+              <TimeRow label="Time" value={settings.foodLogTime} onChange={(v) => patch({ foodLogTime: v })} />
+            ) : null}
+            <Toggle
+              label="Weigh-in"
+              hint="Skipped automatically once you have weighed in."
+              checked={settings.weighInEnabled}
+              onChange={(v) => patch({ weighInEnabled: v })}
+            />
+            {settings.weighInEnabled ? (
+              <TimeRow label="Time" value={settings.weighInTime} onChange={(v) => patch({ weighInTime: v })} />
+            ) : null}
+            <Toggle
+              label="Daily check-in"
+              checked={settings.checkInEnabled}
+              onChange={(v) => patch({ checkInEnabled: v })}
+            />
+            {settings.checkInEnabled ? (
+              <TimeRow label="Time" value={settings.checkInTime} onChange={(v) => patch({ checkInTime: v })} />
+            ) : null}
+            <Toggle
+              label="Weekly progress photo"
+              hint="Sundays, and only if you have not taken one that week."
+              checked={settings.photoReminderEnabled}
+              onChange={(v) => patch({ photoReminderEnabled: v })}
+            />
+          </SettingsGroup>
+
+          <SettingsGroup title="Challenge">
+            <Toggle
+              label="Weekly report"
+              hint="Monday morning, covering the week just finished."
+              checked={settings.weeklyReportEnabled}
+              onChange={(v) => patch({ weeklyReportEnabled: v })}
+            />
+            <Toggle
+              label="Challenge milestones"
+              hint="Day one, quarter, halfway, final week, last day."
+              checked={settings.challengeMilestonesEnabled}
+              onChange={(v) => patch({ challengeMilestonesEnabled: v })}
+            />
+          </SettingsGroup>
+
           <SettingsGroup title="Family">
             <Toggle
               label="Family messages"
               hint="Sent as soon as they arrive, including during quiet hours."
               checked={settings.familyMessagesEnabled}
               onChange={(v) => patch({ familyMessagesEnabled: v })}
+            />
+            <Toggle
+              label="Shared updates"
+              hint="When someone you follow posts to the community feed."
+              checked={settings.sharedUpdatesEnabled}
+              onChange={(v) => patch({ sharedUpdatesEnabled: v })}
             />
           </SettingsGroup>
 
