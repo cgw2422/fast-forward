@@ -54,6 +54,7 @@ export async function createInvitation(input: CreateInvitationInput) {
       linkToUserId: input.linkToUserId ?? null,
       challengeId: input.challengeId ?? null,
       grantModules: modules,
+      role,
       expiresAt: new Date(Date.now() + INVITE_TTL_DAYS * 86_400_000),
     },
   });
@@ -108,7 +109,8 @@ export async function acceptInvitation(code: string, userId: string) {
     }
 
     if (invitation.linkToUserId) {
-      const role: FamilyRole = invitation.kind === 'PARTICIPANT' ? 'ADULT_VIEWER' : 'FAMILY_VIEWER';
+      const role: FamilyRole =
+        invitation.role ?? (invitation.kind === 'PARTICIPANT' ? 'ADULT_VIEWER' : 'FAMILY_VIEWER');
       const relationship = await tx.familyRelationship.upsert({
         where: { ownerId_viewerId: { ownerId: invitation.linkToUserId, viewerId: userId } },
         update: { enabled: true },

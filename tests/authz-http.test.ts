@@ -5,6 +5,12 @@
  * that every route actually enforces them over HTTP, including ones a viewer
  * might reach by guessing an id or URL.
  *
+ * Point it at a server running on a THROWAWAY database. The suite creates its
+ * own accounts: the first one bootstraps as administrator (the path a fresh
+ * install takes), which it then uses to open registration for the rest.
+ *
+ *   createdb ff_test
+ *   DATABASE_URL=postgresql://.../ff_test npm run build && npm start &
  *   BASE_URL=http://localhost:3000 npm run test:http
  */
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
@@ -75,6 +81,27 @@ async function main() {
   const stamp = Date.now();
   console.log(`\nAuthorization over HTTP — ${BASE}\n`);
 
+  // The first account on an empty instance becomes the administrator.
+  const root = await signup(`root${stamp}@t.test`, 'Root Admin');
+  if (!root.cookie) {
+    console.error(
+      '\nThe first signup was refused, so this is not an empty database.\n' +
+        'Run the server against a throwaway database and try again.\n'
+    );
+    process.exit(1);
+  }
+  console.log('Bootstrap');
+  check(
+    'the first account becomes an administrator',
+    (await postJson('/api/admin', { action: 'set_registration', open: true }, root)).status,
+    200
+  );
+  check(
+    'a second account is not an administrator by default',
+    (await postJson('/api/admin', { action: 'set_registration', open: true }, await signup(`n${stamp}@t.test`, 'Nobody'))).status,
+    404
+  );
+
   const owner = await signup(`o${stamp}@t.test`, 'Owner');
   const outsider = await signup(`x${stamp}@t.test`, 'Other Owner');
 
@@ -112,14 +139,31 @@ async function main() {
   }
   check('ADULT_VIEWER cannot log water', (await postJson('/api/water', { amount: 8, unit: 'OZ' }, adult)).status, 403);
   check('ADULT_VIEWER cannot log a ruck', (await postJson('/api/ruck', { packWeight: 5, durationMinutes: 5 }, adult)).status, 403);
-  check(
-    'ADULT_VIEWER cannot change settings',
+  const patchSettings = async (jar: Jar, body: Record<string, unknown>) =>
     (await call('/api/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ section: 'profile', name: 'Hacked' }),
-      jar: adult,
-    })).status,
+      body: JSON.stringify(body),
+      jar,
+    })).status;
+  check(
+    'a supporter CAN rename their own account',
+    await patchSettings(adult, { section: 'profile', name: 'Renamed' }),
+    200
+  );
+  check(
+    'a supporter cannot change tracking preferences',
+    await patchSettings(adult, { section: 'preferences', dailyWater: 100 }),
+    403
+  );
+  check(
+    'a supporter cannot change notification settings',
+    await patchSettings(adult, { section: 'notifications', waterEnabled: false }),
+    403
+  );
+  check(
+    'a supporter cannot switch tracking modules on',
+    await patchSettings(adult, { section: 'modules', modules: [{ module: 'CALORIES', enabled: true }] }),
     403
   );
   check('owner CAN log water', (await postJson('/api/water', { amount: 16, unit: 'OZ' }, owner)).status, 200);
@@ -193,10 +237,112 @@ async function main() {
     404
   );
 
+  console.log('\nNew modules refuse supporters the same way');
+  const newWrites: [string, string, unknown][] = [
+    ['log food', '/api/food', { kind: 'adhoc', name: 'x', calories: 100, slot: 'SNACK', servings: 1 }],
+    ['save a library food', '/api/food/library', { name: 'x', calories: 100 }],
+    ['log blood pressure', '/api/vitals', { kind: 'blood_pressure', systolic: 120, diastolic: 80 }],
+    ['log sleep', '/api/vitals', { kind: 'sleep', minutes: 420 }],
+    ['log glucose', '/api/vitals', { kind: 'glucose', value: 95, unit: 'MGDL' }],
+    ['log ketones', '/api/vitals', { kind: 'ketones', mmol: 1.2 }],
+    ['log a measurement', '/api/vitals', { kind: 'measurement', name: 'Waist', value: 36, unit: 'in' }],
+    ['post a community update', '/api/community', { action: 'post', body: 'hello' }],
+  ];
+  for (const [label, path, payload] of newWrites) {
+    check(`a supporter cannot ${label}`, (await postJson(path, payload, kid)).status, 403);
+  }
+  check(
+    'a supporter cannot reorder a dashboard they do not have',
+    (await call('/api/dashboard', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cards: [{ key: 'water', visible: false }] }),
+      jar: kid,
+    })).status,
+    403
+  );
+  check('a supporter cannot export tracking data', (await call('/api/export', { jar: kid })).status, 403);
+  check('a supporter cannot download a report', (await call('/api/reports', { jar: kid })).status, 403);
+
+  console.log('\nAdministration is separate from data access');
+  check(
+    'a participant is not an administrator',
+    (await postJson('/api/admin', { action: 'invite', kind: 'PARTICIPANT', name: 'X' }, owner)).status,
+    404
+  );
+  check(
+    'a supporter is not an administrator',
+    (await postJson('/api/admin', { action: 'invite', kind: 'SUPPORTER', name: 'Y' }, kid)).status,
+    404
+  );
+  check('the admin dashboard 404s for a non-administrator', (await call('/admin', { jar: owner })).status, 404);
+  check('the administrator can open it', (await call('/admin', { jar: root })).status, 200);
+  check(
+    'an administrator does not inherit access to a private photo',
+    await fetchPhoto(root, ownerOnly),
+    404
+  );
+  check(
+    'an administrator does not inherit access to a shared photo',
+    await fetchPhoto(root, family),
+    404
+  );
+
+  console.log('\nChallenges are membership-gated');
+  const challengeId = JSON.parse(
+    (await postJson('/api/challenges', { action: 'create', name: 'Test', startDate: '2026-01-01', endDate: '2026-03-31' }, owner)).body
+  ).challengeId as string | undefined;
+  check('an owner can create a challenge', typeof challengeId === 'string', true);
+  if (challengeId) {
+    check(
+      'an outsider cannot change someone else\u2019s challenge',
+      (await postJson('/api/challenges', { action: 'update', id: challengeId, name: 'Hijacked' }, outsider)).status,
+      404
+    );
+    check(
+      'an outsider cannot set goals in it',
+      (await postJson('/api/challenges', { action: 'set_goals', id: challengeId, calorieGoal: 800 }, outsider)).status,
+      404
+    );
+    check('an outsider sees a 404 on the detail page', (await call(`/challenges/${challengeId}`, { jar: outsider })).status, 404);
+  }
+
+  console.log('\nCommunity posts respect relationships');
+  const updateId = JSON.parse(
+    (await postJson('/api/community', { action: 'post', body: 'Walked tonight', visibility: 'SUPPORTERS' }, owner)).body
+  ).updateId as string | undefined;
+  if (updateId) {
+    check(
+      'an unrelated account cannot react to it',
+      (await postJson('/api/community', { action: 'react', updateId, emoji: '\ud83d\udc4f' }, outsider)).status,
+      404
+    );
+    check(
+      'an unrelated account cannot comment on it',
+      (await postJson('/api/community', { action: 'comment', updateId, body: 'hi' }, outsider)).status,
+      404
+    );
+    check(
+      'a supporter CAN react to someone they follow',
+      (await postJson('/api/community', { action: 'react', updateId, emoji: '\ud83d\udc4f' }, kid)).status,
+      200
+    );
+    check(
+      'an unrelated account cannot delete it',
+      (await postJson('/api/community', { action: 'delete', updateId }, outsider)).status,
+      404
+    );
+  }
+
   console.log('\nViewers are kept out of owner screens');
   check('viewer hitting /today is redirected', (await call('/today', { jar: kid })).status, 307);
   check('viewer hitting /settings/family is redirected', (await call('/settings/family', { jar: kid })).status, 307);
-  check('viewer can load their own dashboard', (await call('/family', { jar: kid })).status, 200);
+  check('viewer can load their own dashboard', (await call('/people', { jar: kid })).status, 200);
+  check('viewer can load the community feed', (await call('/community', { jar: kid })).status, 200);
+  check('viewer hitting /log is redirected', (await call('/log', { jar: kid })).status, 307);
+  check('viewer hitting /progress is redirected', (await call('/progress', { jar: kid })).status, 307);
+  check('viewer hitting /food is redirected', (await call('/food', { jar: kid })).status, 307);
+  check('viewer hitting /reports is redirected', (await call('/reports', { jar: kid })).status, 307);
 
   console.log(failed === 0 ? `\n${passed} HTTP authorization checks passed.\n` : `\n${failed} of ${passed + failed} FAILED.\n`);
   process.exit(failed === 0 ? 0 : 1);

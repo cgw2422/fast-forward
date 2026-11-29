@@ -1,4 +1,6 @@
 import { Suspense } from 'react';
+import { redirect } from 'next/navigation';
+import { getSessionUser } from '@/lib/auth';
 import { getParticipantContext, moduleOn } from '@/lib/context';
 import { getTodaySnapshot } from '@/lib/queries';
 import { getDayTotals, getCalorieGoal } from '@/lib/food';
@@ -13,7 +15,15 @@ import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
 
-export default function TodayPage() {
+export default async function TodayPage() {
+  // The guard runs outside Suspense: a redirect from inside a streamed
+  // boundary still works in the browser, but the response is a 200, which
+  // makes "supporters cannot reach this page" harder to verify and to cache
+  // correctly. Checking here keeps it a real redirect.
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
+  if (!user.isParticipant) redirect('/people');
+
   return (
     <Suspense fallback={<TodayFallback />}>
       <TodayContent />

@@ -15,7 +15,7 @@ type Member = {
   permissions: Record<string, boolean>;
 };
 
-type Invite = { id: string; name: string; role: string; code: string; expires: string };
+type Invite = { id: string; name: string; expires: string };
 
 const ROLE_LABEL: Record<string, string> = {
   ADULT_VIEWER: 'Adult Viewer',
@@ -165,14 +165,10 @@ export function FamilySettings({
                   <span className="flex-1 text-sm font-bold text-cream">{invite.name}</span>
                   <span className="text-[11px] text-slate">expires {invite.expires}</span>
                 </div>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <code className="flex-1 select-all rounded-lg bg-midnight px-3 py-2 text-xs font-bold tracking-widest text-lime">
-                    {invite.code}
-                  </code>
-                  <button onClick={() => copyInvite(invite.code)} className="ff-btn-secondary px-3 py-2 text-xs">
-                    Copy link
-                  </button>
-                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate">
+                  The link was shown once when you created it. If it went astray, revoke this one
+                  and send a new invite.
+                </p>
                 <button
                   onClick={() => post({ action: 'revoke_invite', inviteId: invite.id }, 'Invite revoked')}
                   className="mt-1 text-[11px] font-bold text-slate hover:text-coral"

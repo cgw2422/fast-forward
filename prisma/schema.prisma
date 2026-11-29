@@ -1340,7 +1340,10 @@ model Invitation {
   /// Optional: auto-join this challenge on acceptance.
   challengeId  String?
   /// Modules to grant on acceptance, so defaults are not silently widened.
-  grantModules String[] @default([])
+  grantModules String[]    @default([])
+  /// The sharing role to create the relationship with. Without it an adult
+  /// viewer would silently be downgraded to a family viewer on acceptance.
+  role         FamilyRole?
 
   expiresAt    DateTime
   acceptedAt   DateTime?

@@ -88,6 +88,11 @@ export async function POST(request: Request) {
     const isOwner = challenge.ownerId === ctx.user.id;
     const isMember = challenge.participants.length > 0;
 
+    // Someone with no standing in this challenge should not learn it exists,
+    // so they get the same 404 as a wrong id. Joining is the exception: that
+    // is how an invited participant gets their standing in the first place.
+    if (!isOwner && !isMember && input.action !== 'join') throw new NotFoundError();
+
     switch (input.action) {
       case 'update': {
         if (!isOwner) throw new ForbiddenError('Only the challenge owner can change it');

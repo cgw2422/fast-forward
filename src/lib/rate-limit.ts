@@ -23,7 +23,24 @@ function sweep(now: number) {
 
 export type RateLimitResult = { allowed: boolean; retryAfterSeconds: number };
 
+/**
+ * Test escape hatch. The end-to-end authorization suite signs up a dozen
+ * accounts in a few seconds from one address, which is exactly what the
+ * limiter exists to stop.
+ *
+ * `next start` always sets NODE_ENV=production, so that alone cannot tell a
+ * local test run from the real service. The database can: a deployed instance
+ * points at a managed host, never at localhost. Both conditions must hold, so
+ * setting the variable on Railway by accident changes nothing.
+ */
+function disabled(): boolean {
+  if (process.env.RATE_LIMIT_DISABLED !== '1') return false;
+  const url = process.env.DATABASE_URL ?? '';
+  return /@(localhost|127\.0\.0\.1)[:/]/.test(url);
+}
+
 export function rateLimit(key: string, limit: number, windowSeconds: number): RateLimitResult {
+  if (disabled()) return { allowed: true, retryAfterSeconds: 0 };
   const now = Date.now();
   sweep(now);
 

@@ -12,8 +12,20 @@ const schema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters'),
   name: z.string().min(1, 'Tell us your name'),
   timezone: z.string().optional(),
-  inviteCode: z.string().min(1).max(64),
+  inviteCode: z.string().min(1).max(64).optional(),
 });
+
+/**
+ * An account can be created without an invitation in exactly two cases: the
+ * instance has no users at all (somebody has to be first, and they become the
+ * administrator), or an administrator has deliberately opened registration.
+ */
+async function openSignupAllowed(): Promise<{ allowed: boolean; firstAccount: boolean }> {
+  const users = await prisma.user.count();
+  if (users === 0) return { allowed: true, firstAccount: true };
+  const config = await prisma.appConfig.findUnique({ where: { key: 'open_registration' } });
+  return { allowed: config?.value === 'true', firstAccount: false };
+}
 
 export async function POST(request: Request) {
   // Registration is invitation-only, but the endpoint is still public, so it
@@ -23,14 +35,7 @@ export async function POST(request: Request) {
 
   const body = await request.json().catch(() => ({}));
   const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    return fail(
-      parsed.error.issues[0].path.includes('inviteCode')
-        ? 'An invitation is required to create an account.'
-        : parsed.error.issues[0].message,
-      422
-    );
-  }
+  if (!parsed.success) return fail(parsed.error.issues[0].message, 422);
 
   const { email, password, name, timezone, inviteCode } = parsed.data;
   const normalizedEmail = email.trim().toLowerCase();
@@ -41,11 +46,20 @@ export async function POST(request: Request) {
 
     // Capability comes from the invitation kind, not from a permanent account
     // type, so a supporter can become a participant later.
-    const preview = await peekInvitation(inviteCode);
-    if (!preview) throw new Error('That invitation is invalid, expired, or already used');
-    if (preview.forExistingUser) {
-      throw new Error('That invitation is for an existing account — sign in and accept it there');
+    const preview = inviteCode ? await peekInvitation(inviteCode) : null;
+
+    if (inviteCode) {
+      if (!preview) throw new Error('That invitation is invalid, expired, or already used');
+      if (preview.forExistingUser) {
+        throw new Error('That invitation is for an existing account — sign in and accept it there');
+      }
     }
+
+    const open = inviteCode ? null : await openSignupAllowed();
+    if (open && !open.allowed) throw new Error('An invitation is required to create an account.');
+
+    const isFirstAccount = open?.firstAccount ?? false;
+    const isParticipant = preview ? preview.kind === 'PARTICIPANT' : true;
 
     const user = await prisma.user.create({
       data: {
@@ -53,19 +67,24 @@ export async function POST(request: Request) {
         name: name.trim(),
         passwordHash: await hashPassword(password),
         timezone: timezone || 'America/Chicago',
-        accountType: preview.kind === 'PARTICIPANT' ? 'OWNER' : 'VIEWER',
-        isParticipant: preview.kind === 'PARTICIPANT',
+        accountType: isParticipant ? 'OWNER' : 'VIEWER',
+        isParticipant,
+        // Somebody has to be able to reach the admin screens on a new
+        // instance; after that, administrators are appointed deliberately.
+        isAdmin: isFirstAccount,
       },
     });
 
-    const accepted = await acceptInvitation(inviteCode, user.id);
-    if (!accepted.ok) {
-      // Don't leave a stranded account behind a code that lost its race.
-      await prisma.user.delete({ where: { id: user.id } });
-      throw new Error('That invitation is invalid, expired, or already used');
+    if (inviteCode) {
+      const accepted = await acceptInvitation(inviteCode, user.id);
+      if (!accepted.ok) {
+        // Don't leave a stranded account behind a code that lost its race.
+        await prisma.user.delete({ where: { id: user.id } });
+        throw new Error('That invitation is invalid, expired, or already used');
+      }
     }
 
-    if (preview.kind === 'PARTICIPANT') {
+    if (isParticipant) {
       await seedNewUserDefaults(user.id);
       await getOrCreatePact(user.id);
     }

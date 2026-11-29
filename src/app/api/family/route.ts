@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { randomBytes } from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { requireOwnerUser, ALL_FAMILY_MODULES, NotFoundError } from '@/lib/authz';
+import { createInvitation } from '@/lib/invitations';
 import { handler, fail } from '@/lib/api';
 import type { FamilyModule } from '@prisma/client';
 
@@ -36,23 +36,23 @@ export async function POST(request: Request) {
 
     switch (input.action) {
       case 'invite': {
-        const code = randomBytes(9).toString('base64url').toUpperCase();
-        const invite = await prisma.familyInvite.create({
-          data: {
-            ownerId: owner.id,
-            code,
-            name: input.name.trim(),
-            email: input.email?.toLowerCase() ?? null,
-            role: input.role,
-            expiresAt: new Date(Date.now() + 14 * 86_400_000),
-          },
+        // One invitation system for the whole app: the same hashed, single-use
+        // token the admin and challenge invites issue. Acceptance links the
+        // supporter to this owner with exactly the modules their role grants.
+        const { invitation, code } = await createInvitation({
+          createdById: owner.id,
+          kind: 'SUPPORTER',
+          name: input.name.trim(),
+          email: input.email,
+          role: input.role,
+          linkToUserId: owner.id,
         });
-        return { ok: true, code: invite.code, inviteId: invite.id };
+        return { ok: true, code, inviteId: invitation.id };
       }
 
       case 'revoke_invite': {
-        const deleted = await prisma.familyInvite.deleteMany({
-          where: { id: input.inviteId, ownerId: owner.id, acceptedAt: null },
+        const deleted = await prisma.invitation.deleteMany({
+          where: { id: input.inviteId, createdById: owner.id, status: 'PENDING' },
         });
         if (deleted.count === 0) throw new NotFoundError();
         return { ok: true };

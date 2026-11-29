@@ -41,3 +41,6 @@ ALTER TABLE "UserPreference"
   ADD COLUMN IF NOT EXISTS "dailyCalorieGoal" INTEGER NOT NULL DEFAULT 2000,
   ADD COLUMN IF NOT EXISTS "dailyProteinGoal" INTEGER,
   ADD COLUMN IF NOT EXISTS "dailySleepMinutes" INTEGER NOT NULL DEFAULT 480;
+
+-- AlterTable: remember which sharing role an invitation was issued for.
+ALTER TABLE "Invitation" ADD COLUMN IF NOT EXISTS "role" "FamilyRole";

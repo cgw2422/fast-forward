@@ -16,8 +16,15 @@ export default async function FamilySettingsPage() {
       include: { viewer: { select: { name: true, email: true } }, permissions: true },
       orderBy: { createdAt: 'asc' },
     }),
-    prisma.familyInvite.findMany({
-      where: { ownerId: ctx.user.id, acceptedAt: null, expiresAt: { gt: new Date() } },
+    // Invitations are stored hashed, so a pending one can be listed and
+    // revoked but never re-displayed. Losing the link means sending a new one.
+    prisma.invitation.findMany({
+      where: {
+        createdById: ctx.user.id,
+        kind: 'SUPPORTER',
+        status: 'PENDING',
+        expiresAt: { gt: new Date() },
+      },
       orderBy: { createdAt: 'desc' },
     }),
   ]);
@@ -38,8 +45,6 @@ export default async function FamilySettingsPage() {
         invites={invites.map((i) => ({
           id: i.id,
           name: i.name,
-          role: i.role,
-          code: i.code,
           expires: formatDate(i.expiresAt, ctx.timezone, 'MMM d'),
         }))}
       />
