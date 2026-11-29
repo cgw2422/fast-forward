@@ -5,20 +5,63 @@ import { useRouter } from 'next/navigation';
 import { SettingsGroup, SegmentedRow, Toggle } from './Controls';
 import { useToast } from '@/components/ui/Toast';
 
+const THEMES: { value: 'dark' | 'light'; label: string; hint: string; swatch: string; swatchBorder: string }[] = [
+  {
+    value: 'dark',
+    label: 'Midnight',
+    hint: 'The signature look',
+    swatch: 'linear-gradient(135deg, #101828 0%, #182230 100%)',
+    swatchBorder: 'rgba(255,255,255,0.12)',
+  },
+  {
+    value: 'light',
+    label: 'Daylight',
+    hint: 'Easier in bright sun',
+    swatch: 'linear-gradient(135deg, #F7F7F5 0%, #FFFFFF 100%)',
+    swatchBorder: 'rgba(16,24,40,0.14)',
+  },
+];
+
 export function UnitSettings({
   weightUnit,
   volumeUnit,
   distanceUnit,
   use24Hour,
+  theme,
 }: {
   weightUnit: string;
   volumeUnit: string;
   distanceUnit: string;
   use24Hour: boolean;
+  theme: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const [state, setState] = useState({ weightUnit, volumeUnit, distanceUnit, use24Hour });
+  const [themeState, setThemeState] = useState(theme === 'light' ? 'light' : 'dark');
+  const [savingTheme, setSavingTheme] = useState(false);
+
+  async function setTheme(next: 'dark' | 'light') {
+    if (next === themeState) return;
+    const previous = themeState;
+    setThemeState(next);
+    setSavingTheme(true);
+    // Flip it locally first so the change is instant, then persist it.
+    document.documentElement.setAttribute('data-theme', next);
+    const response = await fetch('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ section: 'profile', theme: next }),
+    });
+    setSavingTheme(false);
+    if (!response.ok) {
+      setThemeState(previous);
+      document.documentElement.setAttribute('data-theme', previous);
+      toast('Could not save', 'error');
+      return;
+    }
+    router.refresh();
+  }
 
   async function patch(changes: Partial<typeof state>) {
     const previous = state;
@@ -80,13 +123,32 @@ export function UnitSettings({
 
       <SettingsGroup title="Appearance">
         <div className="px-4 py-4">
-          <div className="flex items-center gap-3">
-            <span className="h-9 w-9 rounded-xl bg-midnight ring-2 ring-lime" />
-            <div>
-              <div className="text-sm font-semibold text-cream">Midnight</div>
-              <div className="text-[11px] text-slate">Dark mode is the signature look. Light mode isn&apos;t coming.</div>
-            </div>
+          <div className="grid grid-cols-2 gap-2">
+            {THEMES.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                disabled={savingTheme}
+                onClick={() => setTheme(option.value)}
+                aria-pressed={themeState === option.value}
+                className={`rounded-2xl border p-3 text-left transition ${
+                  themeState === option.value
+                    ? 'border-lime/60 bg-lime/10'
+                    : 'border-white/10 hover:border-white/20'
+                }`}
+              >
+                <span
+                  className="mb-2 block h-10 rounded-xl border"
+                  style={{ background: option.swatch, borderColor: option.swatchBorder }}
+                />
+                <span className="block text-sm font-semibold text-cream">{option.label}</span>
+                <span className="block text-[11px] text-slate">{option.hint}</span>
+              </button>
+            ))}
           </div>
+          <p className="mt-3 text-[11px] leading-relaxed text-slate">
+            Saved to your account, so it follows you to any device you sign in on.
+          </p>
         </div>
       </SettingsGroup>
 

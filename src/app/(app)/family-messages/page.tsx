@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { MessageInbox } from '@/components/family/MessageInbox';
@@ -7,7 +7,7 @@ import { MessageInbox } from '@/components/family/MessageInbox';
 export const dynamic = 'force-dynamic';
 
 export default async function FamilyMessagesPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const messages = await prisma.familyMessage.findMany({
     where: { ownerId: ctx.user.id },
@@ -18,7 +18,7 @@ export default async function FamilyMessagesPage() {
 
   return (
     <>
-      <PageHeader title="Family Messages" subtitle="Cheers from the people you promised." backHref="/more" />
+      <PageHeader title="Family Messages" subtitle="Cheers from the people you promised." backHref="/profile" />
       <MessageInbox
         messages={messages.map((m) => ({
           id: m.id,

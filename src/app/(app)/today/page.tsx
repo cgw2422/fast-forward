@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { getContext, moduleOn } from '@/lib/context';
+import { getParticipantContext, moduleOn } from '@/lib/context';
 import { getTodaySnapshot } from '@/lib/queries';
 import { greeting, formatDate, formatTime } from '@/lib/dates';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
@@ -27,7 +27,7 @@ function TodayFallback() {
 }
 
 async function TodayContent() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const snapshot = await getTodaySnapshot(ctx);
   const now = new Date();
   const firstName = ctx.user.name.split(' ')[0];

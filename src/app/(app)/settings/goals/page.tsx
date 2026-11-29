@@ -1,4 +1,4 @@
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { PageHeader } from '@/components/PageHeader';
 import { GoalSettings } from '@/components/settings/GoalSettings';
 import { mlToDisplay, kgToDisplay } from '@/lib/units';
@@ -6,10 +6,10 @@ import { mlToDisplay, kgToDisplay } from '@/lib/units';
 export const dynamic = 'force-dynamic';
 
 export default async function GoalSettingsPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   return (
     <>
-      <PageHeader title="Goals & Fasting" backHref="/more" />
+      <PageHeader title="Goals & Fasting" backHref="/profile" />
       <GoalSettings
         volumeUnit={ctx.prefs.volumeUnit}
         weightUnit={ctx.prefs.weightUnit}

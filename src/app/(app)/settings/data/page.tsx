@@ -1,12 +1,12 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { PageHeader } from '@/components/PageHeader';
 import { SettingsGroup, Row } from '@/components/settings/Controls';
 
 export const dynamic = 'force-dynamic';
 
 export default async function DataSettingsPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const [fasts, water, weights, walks, habits, workouts] = await Promise.all([
     prisma.fast.count({ where: { userId: ctx.user.id } }),
@@ -28,7 +28,7 @@ export default async function DataSettingsPage() {
 
   return (
     <>
-      <PageHeader title="Data" backHref="/more" />
+      <PageHeader title="Data" backHref="/profile" />
       <div className="animate-fade-up pb-4">
         <SettingsGroup title="What you've logged">
           {counts.map((c) => (

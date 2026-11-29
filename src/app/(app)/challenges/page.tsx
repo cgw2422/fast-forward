@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { listChallengesFor, challengeProgress } from '@/lib/challenge';
 import { formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
@@ -8,7 +8,7 @@ import { ChallengeListView } from '@/components/challenge/ChallengeListView';
 export const dynamic = 'force-dynamic';
 
 export default async function ChallengesPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const memberships = await listChallengesFor(ctx.user.id);
 
   return (
@@ -16,7 +16,7 @@ export default async function ChallengesPage() {
       <PageHeader
         title="Challenges"
         subtitle="Shared goals, over a set window."
-        backHref="/more"
+        backHref="/profile"
         action={
           <Link href="/challenges/new" className="text-xs font-bold text-lime">
             New

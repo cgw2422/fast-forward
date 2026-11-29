@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { dayRange, formatTime } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { ElectrolytesView } from '@/components/ElectrolytesView';
@@ -7,7 +7,7 @@ import { ElectrolytesView } from '@/components/ElectrolytesView';
 export const dynamic = 'force-dynamic';
 
 export default async function ElectrolytesPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const { start, end } = dayRange(new Date(), ctx.timezone);
 
   const [presets, entries] = await Promise.all([

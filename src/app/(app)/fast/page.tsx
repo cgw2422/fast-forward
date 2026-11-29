@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { PageHeader } from '@/components/PageHeader';
 import { FastView } from '@/components/fast/FastView';
 import { localDateTimeInputValue } from '@/lib/dates';
@@ -8,7 +8,7 @@ import { localDateTimeInputValue } from '@/lib/dates';
 export const dynamic = 'force-dynamic';
 
 export default async function FastPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const [activeFast, presets, recent] = await Promise.all([
     prisma.fast.findFirst({

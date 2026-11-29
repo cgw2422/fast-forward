@@ -2,17 +2,88 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+:root,
+:root[data-theme='dark'] {
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color-scheme: dark;
+
+  /* Signature dark theme. */
+  --c-midnight: 16 24 40;
+  --c-surface: 24 34 48;
+  --c-raised: 31 42 58;
+  --c-lime: 199 244 61;
+  --c-cream: 247 246 241;
+  --c-electric: 77 141 255;
+  --c-coral: 255 101 93;
+  --c-mint: 61 220 151;
+  --c-slate: 102 112 133;
+  --c-hairline: 255 255 255;
+
+  --hairline-alpha: 0.08;
+  --overlay-alpha: 0.06;
+  --shadow-card: 0 1px 0 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px -12px rgba(0, 0, 0, 0.8);
+}
+
+/*
+ * Light theme. The palette names stay the same, so "bg-midnight" becomes the
+ * page paper and "text-cream" becomes near-black ink: no component needs to
+ * know which theme is active.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --c-midnight: 247 247 245;
+  --c-surface: 255 255 255;
+  --c-raised: 240 241 238;
+  --c-lime: 122 155 15;
+  --c-cream: 25 31 41;
+  --c-electric: 29 94 214;
+  --c-coral: 198 48 42;
+  --c-mint: 11 138 86;
+  --c-slate: 94 103 120;
+  --c-hairline: 16 24 40;
+
+  --hairline-alpha: 0.12;
+  --overlay-alpha: 0.05;
+  --shadow-card: 0 1px 2px 0 rgba(16, 24, 40, 0.06), 0 8px 24px -16px rgba(16, 24, 40, 0.18);
 }
 
 html,
 body {
-  background-color: #101828;
-  color: #f7f6f1;
+  background-color: rgb(var(--c-midnight));
+  color: rgb(var(--c-cream));
   -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: none;
+}
+
+/*
+ * The UI was written dark-first with white-alpha hairlines and overlays, which
+ * vanish on a light background. Rather than rewrite every utility, the light
+ * theme re-points those exact classes at the ink colour.
+ */
+:root[data-theme='light'] {
+  --ink: var(--c-hairline);
+}
+:root[data-theme='light'] .border-white\/10,
+:root[data-theme='light'] .border-white\/15,
+:root[data-theme='light'] .border-white\/20,
+:root[data-theme='light'] .border-white\/\[0\.05\],
+:root[data-theme='light'] .border-white\/\[0\.06\],
+:root[data-theme='light'] .border-white\/\[0\.07\],
+:root[data-theme='light'] .border-white\/\[0\.08\] {
+  border-color: rgb(var(--ink) / var(--hairline-alpha));
+}
+:root[data-theme='light'] .divide-white\/\[0\.05\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgb(var(--ink) / var(--hairline-alpha));
+}
+:root[data-theme='light'] .bg-white\/10,
+:root[data-theme='light'] .bg-white\/15,
+:root[data-theme='light'] .bg-white\/\[0\.03\],
+:root[data-theme='light'] .bg-white\/\[0\.04\],
+:root[data-theme='light'] .bg-white\/\[0\.05\],
+:root[data-theme='light'] .bg-white\/\[0\.06\],
+:root[data-theme='light'] .bg-white\/\[0\.07\] {
+  background-color: rgb(var(--ink) / var(--overlay-alpha));
 }
 
 body {
@@ -34,7 +105,7 @@ body {
 
 @layer components {
   .ff-card {
-    @apply rounded-2xl border border-white/[0.06] bg-surface p-4 shadow-card;
+    @apply rounded-2xl border border-hairline/[0.08] bg-surface p-4 shadow-card;
   }
   .ff-pressable {
     @apply transition active:scale-[0.98];
@@ -46,7 +117,7 @@ body {
     @apply text-3xl font-extrabold tracking-tight tabular-nums text-cream;
   }
   .ff-input {
-    @apply w-full rounded-xl border border-white/10 bg-midnight px-4 py-3 text-cream
+    @apply w-full rounded-xl border border-hairline/[0.14] bg-midnight px-4 py-3 text-cream
            placeholder:text-slate/70 outline-none transition
            focus:border-lime/60 focus:ring-2 focus:ring-lime/20;
   }
@@ -58,7 +129,7 @@ body {
     @apply ff-btn bg-lime text-midnight hover:bg-lime/90;
   }
   .ff-btn-secondary {
-    @apply ff-btn border border-white/10 bg-raised text-cream hover:bg-raised/70;
+    @apply ff-btn border border-hairline/[0.14] bg-raised text-cream hover:bg-raised/70;
   }
   .ff-btn-ghost {
     @apply ff-btn text-slate hover:text-cream;
@@ -67,11 +138,11 @@ body {
     @apply ff-btn bg-coral/15 text-coral hover:bg-coral/25;
   }
   .ff-skeleton {
-    @apply relative overflow-hidden rounded-xl bg-white/[0.04];
+    @apply relative overflow-hidden rounded-xl bg-hairline/[0.05];
   }
   .ff-skeleton::after {
     @apply absolute inset-0 -translate-x-full animate-shimmer
-           bg-gradient-to-r from-transparent via-white/[0.06] to-transparent;
+           bg-gradient-to-r from-transparent via-hairline/[0.07] to-transparent;
     content: '';
   }
   .safe-bottom {

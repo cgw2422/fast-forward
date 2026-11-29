@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { todayKey, formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { CheckInView } from '@/components/CheckInView';
@@ -7,7 +7,7 @@ import { CheckInView } from '@/components/CheckInView';
 export const dynamic = 'force-dynamic';
 
 export default async function CheckInPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const date = todayKey(ctx.timezone);
 
   const [today, recent] = await Promise.all([

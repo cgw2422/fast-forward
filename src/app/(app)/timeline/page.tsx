@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { dayRange, formatTime, formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { EMPTY_STATES } from '@/lib/copy';
@@ -37,7 +37,7 @@ export default async function TimelinePage({
 }: {
   searchParams: Promise<{ date?: string }>;
 }) {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const { date } = await searchParams;
 
   // ?date=yyyy-MM-dd lets the day be navigated without extra state.

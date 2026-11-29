@@ -11,7 +11,7 @@ export default async function SignupPage({
   searchParams: Promise<{ invite?: string }>;
 }) {
   const user = await getSessionUser();
-  if (user) redirect(user.isParticipant ? '/today' : '/family');
+  if (user) redirect(user.isParticipant ? '/today' : '/people');
 
   const { invite: code } = await searchParams;
   const invitation = code ? await peekInvitation(code) : null;

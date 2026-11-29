@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { PageHeader } from '@/components/PageHeader';
 import { FoodLibraryView } from '@/components/food/FoodLibraryView';
 import { recipePerServing } from '@/lib/food';
@@ -8,7 +8,7 @@ import type { Nutrition } from '@/lib/food';
 export const dynamic = 'force-dynamic';
 
 export default async function FoodLibraryPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const [foods, meals, recipes] = await Promise.all([
     prisma.foodItem.findMany({

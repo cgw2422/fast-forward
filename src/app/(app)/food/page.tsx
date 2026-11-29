@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { dayKey, formatDate, formatTime } from '@/lib/dates';
 import { getCalorieGoal, sumNutrition } from '@/lib/food';
 import { PageHeader } from '@/components/PageHeader';
@@ -12,7 +12,7 @@ export default async function FoodPage({
 }: {
   searchParams: Promise<{ date?: string }>;
 }) {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const { date: requested } = await searchParams;
 
   const anchor = requested ? new Date(`${requested}T12:00:00.000Z`) : new Date();

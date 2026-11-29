@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { PageHeader } from '@/components/PageHeader';
 import { NotificationSettings } from '@/components/settings/NotificationSettings';
 import { getVapidKeys } from '@/lib/runtime-config';
@@ -7,7 +7,7 @@ import { getVapidKeys } from '@/lib/runtime-config';
 export const dynamic = 'force-dynamic';
 
 export default async function NotificationSettingsPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const [pref, deviceCount, vapid] = await Promise.all([
     prisma.notificationPreference.upsert({
@@ -21,7 +21,7 @@ export default async function NotificationSettingsPage() {
 
   return (
     <>
-      <PageHeader title="Notifications" subtitle="Stay on track, without the annoying." backHref="/more" />
+      <PageHeader title="Notifications" subtitle="Stay on track, without the annoying." backHref="/profile" />
       <NotificationSettings
         initial={{
           enabled: pref.enabled,

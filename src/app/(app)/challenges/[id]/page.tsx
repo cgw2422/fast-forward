@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { challengeProgress, participationSummary } from '@/lib/challenge';
 import { formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function ChallengeDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const challenge = await prisma.challenge.findUnique({
     where: { id },

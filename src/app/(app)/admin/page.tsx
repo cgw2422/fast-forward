@@ -59,7 +59,7 @@ export default async function AdminPage() {
 
   return (
     <>
-      <PageHeader title="Administration" subtitle="Accounts, invitations and instance health." backHref="/more" />
+      <PageHeader title="Administration" subtitle="Accounts, invitations and instance health." backHref="/profile" />
       <AdminDashboard
         meId={me.id}
         users={users.map((u) => ({

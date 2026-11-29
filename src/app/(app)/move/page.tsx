@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
-import { getContext, moduleOn } from '@/lib/context';
+import { getParticipantContext, moduleOn } from '@/lib/context';
 import { dayRange, formatTime, formatInTimeZone } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { MoveView } from '@/components/move/MoveView';
@@ -9,7 +9,7 @@ import { metersToDisplay } from '@/lib/units';
 export const dynamic = 'force-dynamic';
 
 export default async function MovePage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const now = new Date();
   const { start, end } = dayRange(now, ctx.timezone);
   const weekStart = new Date(start.getTime() - 6 * 86_400_000);

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { formatDate, localDateTimeInputValue } from '@/lib/dates';
 import { kgToDisplay } from '@/lib/units';
 import { PageHeader } from '@/components/PageHeader';
@@ -9,7 +9,7 @@ import { ForwardFocusView } from '@/components/photos/ForwardFocusView';
 export const dynamic = 'force-dynamic';
 
 export default async function ForwardFocusPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const [photos, latestWeight] = await Promise.all([
     prisma.progressPhoto.findMany({
@@ -25,7 +25,7 @@ export default async function ForwardFocusPage() {
       <PageHeader
         title="Forward Focus"
         subtitle="Progress Photos"
-        backHref="/more"
+        backHref="/profile"
         action={
           photos.length >= 2 ? (
             <Link href="/forward-focus/compare" className="text-xs font-bold text-lime">

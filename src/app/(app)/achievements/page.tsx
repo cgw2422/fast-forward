@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { getOrCreatePact, streakDays } from '@/lib/poppact';
@@ -8,7 +8,7 @@ import { POP_ACHIEVEMENTS, MOVE_ACHIEVEMENTS } from '@/lib/copy';
 export const dynamic = 'force-dynamic';
 
 export default async function AchievementsPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const [unlocked, pact] = await Promise.all([
     prisma.achievement.findMany({ where: { userId: ctx.user.id }, orderBy: { unlockedAt: 'desc' } }),
@@ -31,7 +31,7 @@ export default async function AchievementsPage() {
 
   return (
     <>
-      <PageHeader title="Achievements" backHref="/more" />
+      <PageHeader title="Achievements" backHref="/profile" />
       <div className="animate-fade-up space-y-3 pt-2 pb-4">
         <div className="ff-card">
           <div className="ff-label mb-3">Unlocked ({unlocked.length})</div>

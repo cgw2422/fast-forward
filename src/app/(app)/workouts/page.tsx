@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { WorkoutsView } from '@/components/WorkoutsView';
@@ -8,7 +8,7 @@ import { kgToDisplay, metersToDisplay } from '@/lib/units';
 export const dynamic = 'force-dynamic';
 
 export default async function WorkoutsPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const [exercises, workouts] = await Promise.all([
     prisma.exercise.findMany({

@@ -1,5 +1,7 @@
 import 'server-only';
+import { redirect } from 'next/navigation';
 import { prisma } from './prisma';
+import { getSessionUser } from './auth';
 import { type SessionUser } from './auth';
 import { requireOwnerUser } from './authz';
 import type { TrackingModule, UserPreference } from '@prisma/client';
@@ -72,4 +74,16 @@ export async function getContext(): Promise<AppContext> {
 
 export function moduleOn(ctx: AppContext, module: TrackingModule): boolean {
   return ctx.modules.has(module);
+}
+
+/**
+ * Page-level variant of `getContext`. APIs must answer a supporter with 403,
+ * but a supporter who lands on a tracking page by typing a URL or following an
+ * old bookmark should simply be sent to their own surface.
+ */
+export async function getParticipantContext(): Promise<AppContext> {
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
+  if (!user.isParticipant) redirect('/people');
+  return getContext();
 }

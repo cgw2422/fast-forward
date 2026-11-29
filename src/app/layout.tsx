@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { getSessionUser } from '@/lib/auth';
 import { ToastProvider } from '@/components/ui/Toast';
 import { ServiceWorkerRegistrar } from '@/components/ServiceWorkerRegistrar';
 
@@ -27,9 +28,17 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+/**
+ * The theme is applied on the server as a data attribute so the first paint is
+ * already correct: no flash of the wrong theme, and no client-side storage to
+ * keep in sync across devices.
+ */
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const user = await getSessionUser();
+  const theme = user?.theme === 'light' ? 'light' : 'dark';
+
   return (
-    <html lang="en">
+    <html lang="en" data-theme={theme}>
       <body className="min-h-[100dvh] bg-midnight font-sans antialiased">
         <ToastProvider>
           <ServiceWorkerRegistrar />

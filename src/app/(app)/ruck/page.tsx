@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { getLoadComparison, getPackStats } from '@/lib/ruck';
 import { dayRange, formatDate, localDateTimeInputValue, formatInTimeZone } from '@/lib/dates';
 import { kgToDisplay, metersToDisplay } from '@/lib/units';
@@ -9,7 +9,7 @@ import { RuckView } from '@/components/ruck/RuckView';
 export const dynamic = 'force-dynamic';
 
 export default async function RuckPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const now = new Date();
   const { end } = dayRange(now, ctx.timezone);
   const weekStart = new Date(end.getTime() - 7 * 86_400_000);

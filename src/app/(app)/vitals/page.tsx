@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext, moduleOn } from '@/lib/context';
+import { getParticipantContext, moduleOn } from '@/lib/context';
 import { formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { VitalsView } from '@/components/vitals/VitalsView';
@@ -7,7 +7,7 @@ import { VitalsView } from '@/components/vitals/VitalsView';
 export const dynamic = 'force-dynamic';
 
 export default async function VitalsPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const [bp, sleep, glucose, ketones, measurements] = await Promise.all([
     prisma.bloodPressureEntry.findMany({
@@ -27,7 +27,7 @@ export default async function VitalsPage() {
 
   return (
     <>
-      <PageHeader title="Health Log" subtitle="Vitals, sleep and measurements." backHref="/more" />
+      <PageHeader title="Health Log" subtitle="Vitals, sleep and measurements." backHref="/profile" />
       <VitalsView
         enabled={{
           bloodPressure: moduleOn(ctx, 'BLOOD_PRESSURE'),

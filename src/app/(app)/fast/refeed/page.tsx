@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { PageHeader } from '@/components/PageHeader';
 import { RefeedView } from '@/components/fast/RefeedView';
 import { formatDate, localDateTimeInputValue } from '@/lib/dates';
@@ -12,7 +12,7 @@ export default async function RefeedPage({
 }: {
   searchParams: Promise<{ fastId?: string }>;
 }) {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const { fastId } = await searchParams;
 
   const entries = await prisma.refeedEntry.findMany({

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { dayRange, formatTime } from '@/lib/dates';
 import { computeWaterState } from '@/lib/reminders';
 import { PageHeader } from '@/components/PageHeader';
@@ -9,7 +9,7 @@ import { HydrationView } from '@/components/hydration/HydrationView';
 export const dynamic = 'force-dynamic';
 
 export default async function HydrationPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const now = new Date();
   const { start, end } = dayRange(now, ctx.timezone);
 

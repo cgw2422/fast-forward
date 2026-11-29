@@ -50,7 +50,7 @@ export function AuthForm({
       return;
     }
 
-    router.push(invite && invite.kind !== 'PARTICIPANT' ? '/family' : '/today');
+    router.push(invite && invite.kind !== 'PARTICIPANT' ? '/people' : '/today');
     router.refresh();
   }
 

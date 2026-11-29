@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { PageHeader } from '@/components/PageHeader';
 import { FastHistoryView } from '@/components/fast/FastHistoryView';
 import { formatDate } from '@/lib/dates';
@@ -8,7 +8,7 @@ import { kgToDisplay } from '@/lib/units';
 export const dynamic = 'force-dynamic';
 
 export default async function FastHistoryPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const fasts = await prisma.fast.findMany({
     where: { userId: ctx.user.id, status: 'COMPLETED', endAt: { not: null } },

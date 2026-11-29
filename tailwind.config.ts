@@ -5,22 +5,26 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        midnight: '#101828',
-        surface: '#182230',
-        raised: '#1F2A3A',
-        lime: '#C7F43D',
-        cream: '#F7F6F1',
-        electric: '#4D8DFF',
-        coral: '#FF655D',
-        mint: '#3DDC97',
-        slate: '#667085',
+        // Every brand colour resolves through a CSS variable so the whole app
+        // can switch between the signature dark theme and a light theme
+        // without touching a single utility class.
+        midnight: 'rgb(var(--c-midnight) / <alpha-value>)',
+        surface: 'rgb(var(--c-surface) / <alpha-value>)',
+        raised: 'rgb(var(--c-raised) / <alpha-value>)',
+        lime: 'rgb(var(--c-lime) / <alpha-value>)',
+        cream: 'rgb(var(--c-cream) / <alpha-value>)',
+        electric: 'rgb(var(--c-electric) / <alpha-value>)',
+        coral: 'rgb(var(--c-coral) / <alpha-value>)',
+        mint: 'rgb(var(--c-mint) / <alpha-value>)',
+        slate: 'rgb(var(--c-slate) / <alpha-value>)',
+        hairline: 'rgb(var(--c-hairline) / <alpha-value>)',
       },
       fontFamily: {
         sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
       },
       borderRadius: { xl2: '1.25rem', xl3: '1.75rem' },
       boxShadow: {
-        card: '0 1px 0 0 rgba(255,255,255,0.04) inset, 0 8px 24px -12px rgba(0,0,0,0.8)',
+        card: 'var(--shadow-card)',
         glow: '0 0 24px -6px rgba(199,244,61,0.45)',
       },
       keyframes: {

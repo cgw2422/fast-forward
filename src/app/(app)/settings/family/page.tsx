@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { ALL_FAMILY_MODULES, FAMILY_MODULE_LABELS } from '@/lib/authz';
 import { PageHeader } from '@/components/PageHeader';
 import { FamilySettings } from '@/components/family/FamilySettings';
@@ -8,7 +8,7 @@ import { formatDate } from '@/lib/dates';
 export const dynamic = 'force-dynamic';
 
 export default async function FamilySettingsPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const [relationships, invites] = await Promise.all([
     prisma.familyRelationship.findMany({
@@ -24,7 +24,7 @@ export default async function FamilySettingsPage() {
 
   return (
     <>
-      <PageHeader title="Family View" subtitle="Who can see your progress." backHref="/more" />
+      <PageHeader title="Family View" subtitle="Who can see your progress." backHref="/profile" />
       <FamilySettings
         modules={ALL_FAMILY_MODULES.map((m) => ({ key: m, label: FAMILY_MODULE_LABELS[m] }))}
         members={relationships.map((r) => ({

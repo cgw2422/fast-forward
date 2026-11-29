@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { buildWeightSummary } from '@/lib/queries';
 import { PageHeader } from '@/components/PageHeader';
 import { WeightView } from '@/components/move/WeightView';
@@ -9,7 +9,7 @@ import { kgToDisplay } from '@/lib/units';
 export const dynamic = 'force-dynamic';
 
 export default async function WeightPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
 
   const entries = await prisma.weightEntry.findMany({
     where: { userId: ctx.user.id },

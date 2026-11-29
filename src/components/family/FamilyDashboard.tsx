@@ -105,7 +105,7 @@ export function FamilyDashboard({
           {owners.map((o) => (
             <button
               key={o.id}
-              onClick={() => router.push(`/family?owner=${o.id}`)}
+              onClick={() => router.push(`/people?owner=${o.id}`)}
               className={`flex-1 rounded-lg py-2 text-xs font-bold transition ${
                 o.id === ownerId ? 'bg-lime text-midnight' : 'text-slate'
               }`}

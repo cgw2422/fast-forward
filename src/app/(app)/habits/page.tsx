@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { todayKey, weekdayIndex } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { HabitsView } from '@/components/habits/HabitsView';
@@ -7,7 +7,7 @@ import { HabitsView } from '@/components/habits/HabitsView';
 export const dynamic = 'force-dynamic';
 
 export default async function HabitsPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const today = todayKey(ctx.timezone);
   const dow = weekdayIndex(new Date(), ctx.timezone);
   const since = new Date(today.getTime() - 29 * 86_400_000);

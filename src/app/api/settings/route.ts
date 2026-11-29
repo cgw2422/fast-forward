@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
+import { requireUser } from '@/lib/auth';
 import { handler, fail } from '@/lib/api';
 import { displayToKg, displayToMl } from '@/lib/units';
 
@@ -51,6 +52,7 @@ const profileSchema = z.object({
   section: z.literal('profile'),
   name: z.string().min(1).max(80).optional(),
   timezone: z.string().min(1).max(80).optional(),
+  theme: z.enum(['dark', 'light']).optional(),
 });
 
 const modulesSchema = z.object({
@@ -70,8 +72,24 @@ export async function PATCH(request: Request) {
   if (!parsed.success) return fail(parsed.error.issues[0].message, 422);
 
   return handler(async () => {
-    const ctx = await getContext();
     const input = parsed.data;
+
+    // Name, timezone and theme belong to the account, so supporters — who have
+    // no health data and therefore no tracking context — can change theirs too.
+    if (input.section === 'profile') {
+      const user = await requireUser();
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          name: input.name ?? undefined,
+          timezone: input.timezone ?? undefined,
+          theme: input.theme ?? undefined,
+        },
+      });
+      return { ok: true };
+    }
+
+    const ctx = await getContext();
 
     if (input.section === 'notifications') {
       const { section, ...fields } = input;
@@ -111,14 +129,6 @@ export async function PATCH(request: Request) {
           weightComparePeriodDays: input.weightComparePeriodDays ?? undefined,
           safetyNoticeHours: input.safetyNoticeHours ?? undefined,
         },
-      });
-      return { ok: true };
-    }
-
-    if (input.section === 'profile') {
-      await prisma.user.update({
-        where: { id: ctx.user.id },
-        data: { name: input.name ?? undefined, timezone: input.timezone ?? undefined },
       });
       return { ok: true };
     }

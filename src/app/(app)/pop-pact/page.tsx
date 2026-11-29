@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { getOrCreatePact, streakDays, nextMilestone, earnedMilestones, totalDaysSinceStart } from '@/lib/poppact';
 import { unlockAchievement } from '@/lib/achievements';
 import { formatDate } from '@/lib/dates';
@@ -9,7 +9,7 @@ import { PopPactView } from '@/components/pop/PopPactView';
 export const dynamic = 'force-dynamic';
 
 export default async function PopPactPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const pact = await getOrCreatePact(ctx.user.id);
 
   const [reasons, events] = await Promise.all([

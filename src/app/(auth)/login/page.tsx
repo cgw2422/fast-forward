@@ -6,6 +6,6 @@ export const dynamic = 'force-dynamic';
 
 export default async function LoginPage() {
   const user = await getSessionUser();
-  if (user) redirect(!user.isParticipant ? '/family' : '/today');
+  if (user) redirect(!user.isParticipant ? '/people' : '/today');
   return <AuthForm mode="login" />;
 }

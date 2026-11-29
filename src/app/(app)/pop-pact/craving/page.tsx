@@ -1,12 +1,12 @@
 import { prisma } from '@/lib/prisma';
-import { getContext } from '@/lib/context';
+import { getParticipantContext } from '@/lib/context';
 import { getOrCreatePact } from '@/lib/poppact';
 import { CravingView } from '@/components/pop/CravingView';
 
 export const dynamic = 'force-dynamic';
 
 export default async function CravingPage() {
-  const ctx = await getContext();
+  const ctx = await getParticipantContext();
   const [pact, pinned] = await Promise.all([
     getOrCreatePact(ctx.user.id),
     // A pinned message from the person you made the promise to lands harder
