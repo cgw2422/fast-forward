@@ -3,10 +3,12 @@ import { prisma } from '@/lib/prisma';
 import { getParticipantContext } from '@/lib/context';
 import { summarisePact } from '@/lib/pacts';
 import { vocabularyFor } from '@/lib/pact-config';
-import { formatDate } from '@/lib/dates';
+import { formatDate, ymd } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { PactDashboard } from '@/components/pacts/PactDashboard';
 import { PactConsistency } from '@/components/pacts/PactConsistency';
+import { PactUsage } from '@/components/pacts/PactUsage';
+import { dailySeries, judgeWeeks } from '@/lib/pact-stats';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +50,48 @@ export default async function PactPage({ params }: { params: Promise<{ id: strin
 
   const recordedDays = summary.days.length;
   const keptDays = summary.streak.successfulDays;
+
+  // Amounts over time, for the pacts where an amount means something.
+  const vocab = vocabularyFor(summary.config);
+  const sixWeeksAgo = ymd(new Date(today.getTime() - 41 * 86_400_000), 'UTC');
+  const amounts = summary.days.map((day) => ({ date: day.date, amount: day.itemsConsumed }));
+  const usage =
+    summary.config.goalType !== 'ABSTAIN' && summary.config.unit !== 'DONE'
+      ? {
+          days: dailySeries(amounts, sixWeeksAgo, ymd(today, 'UTC')).map(
+            (point) => ({
+              label: formatDate(new Date(`${point.date}T00:00:00.000Z`), 'UTC', 'MMM d'),
+              value: point.value,
+            })
+          ),
+          weeks: judgeWeeks(
+            summary.config,
+            amounts.map((day) => ({ ...day })),
+            ymd(summary.pact.startDate, 'UTC'),
+            ymd(today, 'UTC')
+          )
+            .slice(-12)
+            .map((week) => ({
+              label: formatDate(new Date(`${week.week}T00:00:00.000Z`), 'UTC', 'MMM d'),
+              value: week.recordedDays > 0 ? week.total : null,
+            })),
+          target: summary.config.target,
+          unitShort: vocab.unitShort,
+          countsUp: vocab.countsUp,
+          average: summary.stats.averagePerRecordedDay,
+          peak: summary.stats.peak?.amount ?? null,
+          baseline:
+            summary.config.baseline === null
+              ? null
+              : summary.config.baselinePeriod === 'WEEK'
+                ? Math.round((summary.config.baseline / 7) * 10) / 10
+                : summary.config.baseline,
+          reclaimedLabel:
+            summary.stats.reclaimed !== null && summary.stats.reclaimed > 0
+              ? vocab.amount(Math.round(summary.stats.reclaimed))
+              : null,
+        }
+      : null;
 
   return (
     <>
@@ -126,6 +170,14 @@ export default async function PactPage({ params }: { params: Promise<{ id: strin
           entries: summary.todayEntries,
         }}
       />
+
+      {/* How much, over time. An abstinence pact has no amount worth
+          graphing: its consistency chart below says everything. */}
+      {usage ? (
+        <div className="mt-3">
+          <PactUsage {...usage} />
+        </div>
+      ) : null}
 
       <div className="mt-3">
         <PactConsistency
