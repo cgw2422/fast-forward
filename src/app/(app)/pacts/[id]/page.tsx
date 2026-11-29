@@ -167,7 +167,10 @@ export default async function PactPage({ params }: { params: Promise<{ id: strin
           },
           todayAmount: summary.todayAmount,
           periodAmount: summary.periodAmount,
-          entries: summary.todayEntries,
+          entries: summary.todayEntries.map((entry) => ({
+            ...entry,
+            at: formatDate(new Date(entry.at), ctx.timezone, 'h:mm a'),
+          })),
         }}
       />
 

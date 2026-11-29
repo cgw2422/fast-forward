@@ -204,7 +204,10 @@ export function PactDashboard({ pact, data }: { pact: DashboardPact; data: Dashb
       {/* ------------------------------------------------------ the numbers */}
       <div className="grid grid-cols-2 gap-2">
         {([
-          ['Longest run', `${data.longestStreak} ${data.stats.unitOfTime}s`],
+          [
+            'Longest run',
+            `${data.longestStreak} ${data.stats.unitOfTime}${data.longestStreak === 1 ? '' : 's'}`,
+          ],
           [
             data.config.goalType === 'BUILD' ? 'On target' : 'Days kept',
             `${data.successfulDays}`,
