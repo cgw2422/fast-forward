@@ -26,6 +26,7 @@ export default async function CravingPage({ params }: { params: Promise<{ id: st
     <CravingView
       pactId={pact.id}
       goblinName={pact.goblinName}
+      goblinStyle={pact.goblinStyle as 'CUP'}
       reason={pact.motivation ?? pact.reasons[0] ?? 'You made this promise for a reason.'}
       pinned={pinned ? { sender: preferredName(pinned.sender), body: pinned.body } : null}
     />

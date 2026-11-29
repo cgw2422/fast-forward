@@ -22,11 +22,13 @@ export const DEFAULT_FAST_PRESETS = [
 
 export const DEFAULT_HABITS = [
   {
-    name: 'No pop',
+    // Named for the promise, not the habit: whichever pact someone starts,
+    // this is the vote that goes with it.
+    name: 'Keep my pact',
     identityStatement: 'I keep promises to myself and my family.',
-    cue: 'When I open the fridge.',
+    cue: 'When the urge shows up.',
     goalLabel: 'Keep the promise',
-    tinyGoalLabel: 'Drink water instead',
+    tinyGoalLabel: 'Ride it out for ten minutes',
     sortOrder: 0,
   },
   {

@@ -45,6 +45,12 @@ export type RecapPact = {
   name: string;
   goblinName: string;
   goblinStyle: string;
+  /** What a good day means here: avoiding it, staying under, or reaching it. */
+  goalType: 'ABSTAIN' | 'REDUCE' | 'BUILD';
+  /** "Up to 30 minutes a day", in the person's own words. */
+  goalSentence: string;
+  /** Whether this pact is judged by the day or by the week. */
+  unitOfTime: 'day' | 'week';
   /** One entry per day of the week, Monday first. */
   days: { date: string; status: 'kept' | 'limit' | 'slip' | 'none' }[];
   currentStreak: number;
@@ -184,6 +190,11 @@ export type PactSection = {
     name: string;
     goblinName: string;
     goblinStyle: string;
+    goalType: 'ABSTAIN' | 'REDUCE' | 'BUILD';
+    /** "Up to 30 minutes a day", in the person's own words. */
+    goalSentence: string;
+    /** Whether this pact is judged by the day or by the week. */
+    unitOfTime: 'day' | 'week';
     keptDays: number;
     recordedDays: number;
     currentStreak: number;
@@ -563,12 +574,16 @@ function buildMovement(
 function buildPacts(input: RecapInput, shareable: { key: string; text: string }[]): RecapSection {
   const pacts = input.pacts.map((pact) => {
     const recordedDays = pact.days.filter((day) => day.status !== 'none').length;
+    // "kept" covers all three goals: avoided it, stayed under, or reached it.
     const keptDays = pact.days.filter((day) => day.status === 'kept' || day.status === 'limit').length;
     return {
       id: pact.id,
       name: pact.name,
       goblinName: pact.goblinName,
       goblinStyle: pact.goblinStyle,
+      goalType: pact.goalType,
+      goalSentence: pact.goalSentence,
+      unitOfTime: pact.unitOfTime,
       keptDays,
       recordedDays,
       currentStreak: pact.currentStreak,
@@ -582,10 +597,20 @@ function buildPacts(input: RecapInput, shareable: { key: string; text: string }[
 
   const savedWeek = pacts.reduce((sum, pact) => sum + (pact.savedThisWeek ?? 0), 0);
   const savedEver = pacts.reduce((sum, pact) => sum + (pact.savedTotal ?? 0), 0);
-  const perfect = pacts.filter((pact) => pact.keptDays === 7);
+  const perfect = pacts.filter((pact) =>
+    pact.unitOfTime === 'week'
+      ? pact.recordedDays > 0 && pact.keptDays === pact.recordedDays
+      : pact.keptDays === 7
+  );
 
   for (const pact of perfect) {
-    shareable.push({ key: `pact-${pact.id}`, text: `Seven days of keeping my ${pact.name} promise.` });
+    shareable.push({
+      key: `pact-${pact.id}`,
+      text:
+        pact.goalType === 'BUILD'
+          ? `A full week of ${pact.name.toLowerCase()}.`
+          : `Seven days of keeping my ${pact.name} promise.`,
+    });
   }
   if (savedWeek > 0) {
     shareable.push({
@@ -603,15 +628,22 @@ function buildPacts(input: RecapInput, shareable: { key: string; text: string }[
   }
 
   let message: string;
-  if (perfect.length > 0) {
+  if (perfect.length > 1) {
+    message = `A full week on ${perfect.length} pacts.`;
+  } else if (perfect.length === 1) {
+    const only = perfect[0]!;
     message =
-      perfect.length === 1
-        ? `A clean week on ${perfect[0].name}. Seven for seven.`
-        : `A clean week on ${perfect.length} pacts. Seven for seven on each.`;
+      only.goalType === 'BUILD'
+        ? `A full week of ${only.name.toLowerCase()}. Every day you said you would.`
+        : `A clean week on ${only.name}. Seven for seven.`;
   } else {
     const best = pacts.reduce((top, pact) => (pact.keptDays > top.keptDays ? pact : top), pacts[0]);
     message = best
-      ? `${best.keptDays} ${plural(best.keptDays, 'day')} kept on ${best.name}. A slip is a day, not the promise.`
+      ? best.recordedDays === 0
+        ? `Nothing recorded on ${best.name} this week. The days are still there to record.`
+        : best.goalType === 'BUILD'
+          ? `${best.keptDays} ${plural(best.keptDays, 'day')} on target for ${best.name.toLowerCase()}. Showing up counts.`
+          : `${best.keptDays} ${plural(best.keptDays, 'day')} kept on ${best.name}. A slip is a day, not the promise.`
       : 'Record a day and the goblin starts paying attention.';
   }
 

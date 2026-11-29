@@ -15,7 +15,7 @@ type Invitation = {
 };
 
 const MODULE_LABELS: Record<string, string> = {
-  POP_PACT: 'Pop Pact',
+  POP_PACT: 'My Pacts',
   WEIGHT: 'Weight',
   WALKING: 'Walking',
   RUCKING: 'Rucking',

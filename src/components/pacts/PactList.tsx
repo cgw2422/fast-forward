@@ -18,6 +18,12 @@ export type PactRow = {
   trackMoney: boolean;
   milestones: number;
   recordedToday: boolean;
+  /** "Up to 30 minutes a day", in this pact's own words. */
+  goalSentence: string;
+  /** Whether the streak counts days or weeks. */
+  unitOfTime: 'day' | 'week';
+  /** Today so far, where there is an amount worth showing. */
+  todayLabel: string | null;
 };
 
 const money = (value: number) =>
@@ -42,8 +48,7 @@ export function PactList({
             {money(combined.savedTotal)}
           </div>
           <p className="mt-1 text-[12px] text-slate">
-            {Math.round(combined.itemsAvoided).toLocaleString('en-US')} avoided, counted from the days
-            you recorded.
+            Counted from the days you recorded, across the pacts you gave a price.
           </p>
           {combined.overlapping ? (
             <p className="mt-2 text-[11px] leading-relaxed text-slate">
@@ -74,10 +79,14 @@ export function PactList({
             <div className="text-2xl font-extrabold tabular-nums text-cream">
               {pact.currentStreak}
               <span className="ml-1 text-sm font-bold text-slate">
-                day{pact.currentStreak === 1 ? '' : 's'}
+                {pact.unitOfTime}
+                {pact.currentStreak === 1 ? '' : 's'}
               </span>
             </div>
             <p className="mt-0.5 text-[11px] text-slate">
+              {pact.todayLabel ?? pact.goalSentence}
+            </p>
+            <p className="text-[11px] text-slate">
               Best {pact.longestStreak} · {pact.milestones} milestone{pact.milestones === 1 ? '' : 's'}
               {pact.trackMoney ? ` · ${money(pact.savedTotal)} saved` : ''}
             </p>
@@ -92,14 +101,15 @@ export function PactList({
 
       {past.length > 0 ? (
         <>
-          <h2 className="ff-label mt-6 px-1">Paused and finished</h2>
+          <h2 className="ff-label mt-6 px-1">Paused, archived and finished</h2>
           {past.map((pact) => (
             <Card key={pact.id} href={`/pacts/${pact.id}`} className="flex items-center gap-3 opacity-75">
               <Goblin size={40} mood="defeated" style={pact.goblinStyle as GoblinStyle} />
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-bold text-cream">{pact.name}</div>
                 <p className="text-[11px] text-slate">
-                  {pact.status.toLowerCase()} · best {pact.longestStreak} days ·{' '}
+                  {pact.status.toLowerCase()} · best {pact.longestStreak} {pact.unitOfTime}
+                  {pact.longestStreak === 1 ? '' : 's'} ·{' '}
                   {pact.milestones} milestone{pact.milestones === 1 ? '' : 's'} kept
                 </p>
               </div>

@@ -64,7 +64,9 @@ const HINTS: { source: AutoSource; patterns: RegExp[] }[] = [
   { source: 'WALK', patterns: [/\b\d+[- ]minute walk\b/i, /\bgo for a walk\b/i, /\bwalk\b/i, /\bsteps outside\b/i] },
   { source: 'STEPS', patterns: [/\bstep count\b/i, /\b\d{3,}\s*steps\b/i, /\bsteps\b/i] },
   { source: 'WORKOUT', patterns: [/\bworkout\b/i, /\blift\b/i, /\bgym\b/i, /\bexercise\b/i, /\btrain\b/i] },
-  { source: 'PACT', patterns: [/\bno (?:pop|soda|energy drink)\b/i, /\bpact\b/i, /\bgoblin\b/i] },
+  // Kept for the habits people already have; their own pact names are
+  // matched ahead of these, so nothing here assumes a particular habit.
+  { source: 'PACT', patterns: [/\bno (?:pop|soda|energy drinks?)\b/i, /\bpact\b/i, /\bgoblin\b/i] },
   { source: 'CHECKIN', patterns: [/\bcheck[- ]?in\b/i, /\bjournal\b/i, /\breflect\b/i] },
   { source: 'ELECTROLYTES', patterns: [/\belectrolyte/i, /\bsalt\b/i] },
   { source: 'FAST', patterns: [/\bfast(?:ing)?\b/i, /\beating window\b/i] },
@@ -76,9 +78,24 @@ const HINTS: { source: AutoSource; patterns: RegExp[] }[] = [
  * fits. Deliberately conservative: a wrong guess ticks a vote the person did
  * not earn, which is worse than no guess at all.
  */
-export function guessAutoSource(name: string): AutoSource | null {
+export function guessAutoSource(
+  name: string,
+  /** The person's own pacts, by name, goblin name or habit noun. */
+  pactWords: string[] = []
+): AutoSource | null {
   const text = name.trim();
   if (!text) return null;
+
+  // Somebody's own pact beats any word list: a habit called "Social media"
+  // means their social media pact, not a guess about what social media is.
+  const lower = text.toLowerCase();
+  for (const word of pactWords) {
+    const clean = word.trim().toLowerCase();
+    if (clean.length >= 3 && (lower === clean || lower.includes(clean) || clean.includes(lower))) {
+      return 'PACT';
+    }
+  }
+
   for (const { source, patterns } of HINTS) {
     for (const pattern of patterns) {
       if (pattern.test(text)) return source;

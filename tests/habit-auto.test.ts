@@ -98,6 +98,25 @@ check('a walk with a number', guessAutoSource('Take a 30-minute walk'), 'WALK');
 check('workout', guessAutoSource('Workout'), 'WORKOUT');
 check('no pop', guessAutoSource('No pop'), 'PACT');
 check('check-in', guessAutoSource('Evening check-in'), 'CHECKIN');
+
+// Somebody's own pact names beat the word list, so a habit about their habit
+// links to their pact rather than being guessed at.
+check(
+  'a habit named after their pact',
+  guessAutoSource('Social media', ['Social media', 'The Scroll Goblin']),
+  'PACT'
+);
+check(
+  'a habit named after their goblin',
+  guessAutoSource('Beat the Scroll Goblin', ['Social media', 'The Scroll Goblin']),
+  'PACT'
+);
+check(
+  'but a weigh-in is still a weigh-in',
+  guessAutoSource('Log morning weight', ['Social media']),
+  'WEIGHT'
+);
+check('and a two-letter pact name is ignored', guessAutoSource('Workout', ['TV']), 'WORKOUT');
 check('progress photo', guessAutoSource('Progress photo'), 'PHOTO');
 // Nothing recognisable must stay manual rather than guess wrong.
 check('an unrelated habit', guessAutoSource('Call my mother'), null);

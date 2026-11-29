@@ -10,7 +10,9 @@
  */
 
 export type PactPeriod = 'DAY' | 'WEEK' | 'MONTH';
-export type PactMode = 'ELIMINATE' | 'REDUCE';
+/** ELIMINATE is the stored name for abstinence; BUILD arrived with the
+ *  configuration-driven rewrite. See pact-config.ts for the modern view. */
+export type PactMode = 'ELIMINATE' | 'REDUCE' | 'BUILD';
 export type PactDayStatus = 'CLEAN' | 'WITHIN_LIMIT' | 'SLIP';
 
 const PERIOD_DAYS: Record<PactPeriod, number> = { DAY: 1, WEEK: 7, MONTH: 30 };
@@ -113,6 +115,10 @@ export function projectSavings(
   limitPeriod: PactPeriod = 'DAY'
 ): Projection {
   const baseline = perDay(baselineAmount, baselinePeriod);
+  // Building a habit saves nothing by definition, so the forecast is zero.
+  if (mode === 'BUILD') {
+    return { perDay: 0, perWeek: 0, days30: 0, days60: 0, days90: 0, perYear: 0 };
+  }
   const allowed = mode === 'REDUCE' ? perDay(limitAmount, limitPeriod) : 0;
   const avoidedPerDay = Math.max(0, baseline - allowed);
   const daily = avoidedPerDay * (costPerItem ?? 0);
@@ -222,7 +228,7 @@ export function summariseStreak(
 
 /* ---------------------------------------------------------- milestones */
 
-export type MilestoneKind = 'STREAK' | 'CUMULATIVE' | 'MONEY' | 'ITEMS';
+export type MilestoneKind = 'STREAK' | 'CUMULATIVE' | 'MONEY' | 'ITEMS' | 'PERSONAL';
 
 export type MilestoneDefinition = {
   key: string;
@@ -273,12 +279,71 @@ export const ITEM_MILESTONES: MilestoneDefinition[] = [
   message: `${count.toLocaleString('en-US')} you decided against, one at a time.`,
 }));
 
+/**
+ * Milestones someone set for themselves, in days. Judged exactly like the
+ * built-in streak ones so "my 45 days" means the same thing as "30 days".
+ */
+export function personalMilestones(days: number[]): MilestoneDefinition[] {
+  return [...new Set(days)]
+    .filter((day) => Number.isFinite(day) && day > 0)
+    .sort((a, b) => a - b)
+    .map((day) => ({
+      key: `personal_${day}`,
+      kind: 'PERSONAL' as const,
+      threshold: day,
+      label: `${day.toLocaleString('en-US')} Days`,
+      message: `${day.toLocaleString('en-US')} days — the one you said you were aiming for.`,
+    }));
+}
+
 export const ALL_MILESTONES: MilestoneDefinition[] = [
   ...STREAK_MILESTONES,
   ...CUMULATIVE_MILESTONES,
   ...MONEY_MILESTONES,
   ...ITEM_MILESTONES,
 ];
+
+/**
+ * How to judge one pact's milestones. Passing a plain boolean is the old
+ * money-only behaviour and still works.
+ */
+export type MilestoneOptions = {
+  trackMoney: boolean;
+  /** Building a habit is not "avoiding" anything, so those badges are skipped. */
+  goalType?: 'ABSTAIN' | 'REDUCE' | 'BUILD';
+  /** Day counts this person chose themselves. */
+  personalDays?: number[];
+  /**
+   * How to word an amount badge in this pact's unit, so a time limit earns
+   * "75 minutes reclaimed" rather than a bare "75 Avoided".
+   */
+  amountLabel?: (count: number) => { label: string; message: string };
+};
+
+function readOptions(options: boolean | MilestoneOptions) {
+  const base =
+    typeof options === 'boolean' ? { trackMoney: options } : options;
+  return {
+    trackMoney: base.trackMoney,
+    goalType: base.goalType ?? ('ABSTAIN' as const),
+    personalDays: base.personalDays ?? [],
+    amountLabel: base.amountLabel,
+  };
+}
+
+/**
+ * The amount badges, worded in the pact's own unit when a formatter is given
+ * and left as they were for the pacts that earned them before.
+ */
+function amountMilestones(
+  amountLabel?: (count: number) => { label: string; message: string }
+): MilestoneDefinition[] {
+  if (!amountLabel) return ITEM_MILESTONES;
+  return ITEM_MILESTONES.map((milestone) => ({
+    ...milestone,
+    ...amountLabel(milestone.threshold),
+  }));
+}
 
 export type MilestoneProgress = {
   definition: MilestoneDefinition;
@@ -295,10 +360,11 @@ export type MilestoneProgress = {
 export function earnedMilestones(
   summary: StreakSummary,
   savings: Savings,
-  trackMoney: boolean
+  options: boolean | MilestoneOptions
 ): MilestoneDefinition[] {
+  const { trackMoney, goalType, personalDays, amountLabel } = readOptions(options);
   const earned: MilestoneDefinition[] = [];
-  for (const milestone of STREAK_MILESTONES) {
+  for (const milestone of [...STREAK_MILESTONES, ...personalMilestones(personalDays)]) {
     if (summary.longestStreak >= milestone.threshold) earned.push(milestone);
   }
   for (const milestone of CUMULATIVE_MILESTONES) {
@@ -308,7 +374,10 @@ export function earnedMilestones(
     for (const milestone of MONEY_MILESTONES) {
       if (savings.savedTotal >= milestone.threshold) earned.push(milestone);
     }
-    for (const milestone of ITEM_MILESTONES) {
+  }
+  // "Avoided" only means something when there is something you are not doing.
+  if (goalType !== 'BUILD') {
+    for (const milestone of amountMilestones(amountLabel)) {
       if (savings.itemsAvoided >= milestone.threshold) earned.push(milestone);
     }
   }
@@ -319,17 +388,23 @@ export function earnedMilestones(
 export function nextMilestone(
   summary: StreakSummary,
   savings: Savings,
-  trackMoney: boolean
+  options: boolean | MilestoneOptions
 ): MilestoneProgress | null {
+  const { trackMoney, goalType, personalDays, amountLabel } = readOptions(options);
   const candidates: { definition: MilestoneDefinition; current: number }[] = [];
 
-  const nextStreak = STREAK_MILESTONES.find((m) => summary.currentStreak < m.threshold);
+  const streakLadder = [...STREAK_MILESTONES, ...personalMilestones(personalDays)].sort(
+    (a, b) => a.threshold - b.threshold
+  );
+  const nextStreak = streakLadder.find((m) => summary.currentStreak < m.threshold);
   if (nextStreak) candidates.push({ definition: nextStreak, current: summary.currentStreak });
 
   if (trackMoney) {
     const nextMoney = MONEY_MILESTONES.find((m) => savings.savedTotal < m.threshold);
     if (nextMoney) candidates.push({ definition: nextMoney, current: savings.savedTotal });
-    const nextItems = ITEM_MILESTONES.find((m) => savings.itemsAvoided < m.threshold);
+  }
+  if (goalType !== 'BUILD') {
+    const nextItems = amountMilestones(amountLabel).find((m) => savings.itemsAvoided < m.threshold);
     if (nextItems) candidates.push({ definition: nextItems, current: savings.itemsAvoided });
   }
 

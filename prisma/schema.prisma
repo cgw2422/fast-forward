@@ -720,8 +720,12 @@ enum PopPactEventType {
 
 /// How a pact treats the habit: gone entirely, or kept under a limit.
 enum PactMode {
+  /// Stop entirely. Read as ABSTAIN everywhere in the code.
   ELIMINATE
+  /// Stay under a limit.
   REDUCE
+  /// Do more of something good. Added when pacts stopped being about soda.
+  BUILD
 }
 
 enum PactPeriod {
@@ -750,6 +754,8 @@ enum PactMilestoneKind {
   CUMULATIVE
   MONEY
   ITEMS
+  /// A milestone the person set for themselves.
+  PERSONAL
 }
 
 /// A personal pact against one habit, with its own goblin. The original Pop
@@ -778,9 +784,25 @@ model Pact {
   streakStart       DateTime @db.Date
   longestStreakDays Int      @default(0)
 
-  /// Allowed amount when reducing rather than eliminating.
+  /// Allowed amount when reducing rather than eliminating. Kept for the
+  /// pacts that predate `targetAmount`; new code reads `targetAmount` first.
   limitAmount Float?
   limitPeriod PactPeriod @default(DAY)
+
+  /// The number this pact turns on: a ceiling for REDUCE, a target for BUILD,
+  /// and unused for ELIMINATE.
+  targetAmount Float?
+  targetPeriod PactPeriod @default(DAY)
+
+  /// What is being counted — MINUTES, DRINKS, SESSIONS and so on. Everything
+  /// the interface says about the pact is derived from this plus the mode,
+  /// which is why there is no longer any soda-shaped wording in the UI.
+  unit      String  @default("ITEMS")
+  /// Only for a CUSTOM unit: what one of them is called.
+  unitLabel String?
+
+  /// Day counts the person wants to celebrate, on top of the built-in ones.
+  milestoneDays Int[] @default([])
 
   /// What they were doing before, used for the savings estimate.
   baselineAmount Float?
@@ -797,6 +819,7 @@ model Pact {
 
   user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   days       PactDay[]
+  entries    PactEntry[]
   events     PactEvent[]
   milestones PactMilestone[]
 
@@ -805,13 +828,32 @@ model Pact {
 
 /// One recorded day. The baseline and price are copied in at the time, so
 /// changing them later never rewrites savings already banked.
+/// One logged amount. A day can hold several — fifteen minutes at lunch and
+/// ten more in the evening — and each can be edited or removed on its own.
+/// `PactDay.itemsConsumed` is kept as the day's total so every existing read
+/// path keeps working.
+model PactEntry {
+  id       String   @id @default(cuid())
+  pactId   String
+  /// Calendar day in the person's timezone.
+  date     DateTime @db.Date
+  amount   Float
+  note     String?
+  loggedAt DateTime @default(now())
+
+  pact Pact @relation(fields: [pactId], references: [id], onDelete: Cascade)
+
+  @@index([pactId, date])
+}
+
 model PactDay {
   id     String        @id @default(cuid())
   pactId String
   date   DateTime      @db.Date
   status PactDayStatus @default(CLEAN)
 
-  /// How many of the thing actually happened that day.
+  /// The day's total, whatever is being counted: drinks, minutes, sessions.
+  /// Derived from PactEntry rows where they exist.
   itemsConsumed  Float @default(0)
   /// The baseline per day in force when this was recorded.
   baselinePerDay Float @default(0)

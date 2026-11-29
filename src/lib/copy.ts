@@ -111,36 +111,42 @@ export const RUCK_COPY = {
   totalLoad: 'Total Load',
 };
 
-/* ---------------------------------------------------------------- pop pact */
+/* ------------------------------------------------------------------- pacts */
 
-export const POP_ACHIEVEMENTS: { key: string; days: number; label: string }[] = [
-  { key: 'pop_1', days: 1, label: 'Fizzless Wonder' },
-  { key: 'pop_7', days: 7, label: 'Pop Dropper' },
-  { key: 'pop_30', days: 30, label: 'Soda? Never Heard of Her.' },
-  { key: 'pop_100', days: 100, label: 'Certified De-Fizzed' },
-  { key: 'pop_365', days: 365, label: 'The Fizz Is History' },
-];
-
-export const POP_COPY = {
-  dailyTitle: (days: number) => `THE POP PACT — DAY ${days}`,
-  dailyBody: 'Another day to keep the deal.',
-  goblinDenied: 'The Pop Goblin has requested visitation rights. Denied.',
+/**
+ * Pact copy, written so it fits any habit.
+ *
+ * This used to be POP_ACHIEVEMENTS and POP_COPY: "Fizzless Wonder", "FIZZ
+ * EMERGENCY", "The Pop Goblin has arrived". None of that works for someone
+ * cutting their screen time or building a reading habit, so the wording here
+ * takes the goblin's name and the habit as arguments instead of assuming soda.
+ */
+export const PACT_COPY = {
+  cravingTitle: 'HOLD ON',
+  cravingSubtitle: (goblinName: string) => `${goblinName} has arrived.`,
+  notToday: 'Not today, Goblin! 💪',
   keepingPromise: 'Keeping the promise.',
-  cravingTitle: 'FIZZ EMERGENCY',
-  cravingSubtitle: 'The Pop Goblin has arrived.',
-  notToday: "Not today, Goblin! 💪",
-  slipRecorded: 'Logged. Streak restarts today — that is all it means.',
+  slipRecorded: 'Logged. The run restarts today — that is all it means.',
+  goblinDenied: (goblinName: string) =>
+    `${goblinName} has requested visitation rights. Denied.`,
 };
 
-export const POP_DISTRACTIONS: string[] = [
+/**
+ * Things to do instead, for the ten minutes an urge usually lasts. These are
+ * deliberately habit-neutral; the one about fizzy water went with the soda
+ * wording.
+ */
+export const PACT_DISTRACTIONS: string[] = [
   'Drink 12 oz of cold water. Slowly. Like a fancy person.',
   'Go outside for 4 minutes. Look at something far away.',
   'Do 10 squats. The Goblin hates cardio.',
-  'Text your son one sentence about your day.',
-  'Chew gum or brush your teeth. Instantly kills the craving.',
-  'Put ice in a glass. Add sparkling water if you have it. Fizz without the deal-breaking.',
-  'Set a 10-minute timer. Cravings usually lose interest before you do.',
+  'Text someone you love one sentence about your day.',
+  'Chew gum or brush your teeth. It resets your mouth and your head.',
+  'Set a 10-minute timer. Urges usually lose interest before you do.',
   'Stand up and stretch. Yes, right now, in front of everyone.',
+  'Write down what you actually wanted just then. It is usually not this.',
+  'Put your phone in another room and walk back without it.',
+  'Do the smallest useful thing in front of you. Two minutes of it.',
 ];
 
 /* ----------------------------------------------------------------- fasting */

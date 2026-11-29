@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { getParticipantContext } from '@/lib/context';
 import { summarisePact } from '@/lib/pacts';
+import { vocabularyFor } from '@/lib/pact-config';
 import { formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { PactDashboard } from '@/components/pacts/PactDashboard';
@@ -62,10 +63,9 @@ export default async function PactPage({ params }: { params: Promise<{ id: strin
           mode: pact.mode,
           status: pact.status,
           trackMoney: pact.trackMoney,
-          limitLabel:
-            pact.mode === 'REDUCE' && pact.limitAmount
-              ? `${pact.limitAmount} ${PERIOD_WORD[pact.limitPeriod]}`
-              : null,
+          limitLabel: summary.config.target
+            ? `${summary.config.target} ${PERIOD_WORD[summary.config.targetPeriod]}`
+            : null,
           shareWithSupporters: pact.shareWithSupporters,
         }}
         data={{
@@ -110,11 +110,26 @@ export default async function PactPage({ params }: { params: Promise<{ id: strin
           })),
           calendar,
           recordedToday: summary.recordedToday,
+          config: summary.config,
+          stats: {
+            successRate: summary.stats.successRate,
+            recordedDays: summary.stats.recordedDays,
+            unitOfTime: summary.stats.unitOfTime,
+            totalAmount: summary.stats.totalAmount,
+            averagePerRecordedDay: summary.stats.averagePerRecordedDay,
+            peak: summary.stats.peak,
+            best: summary.stats.best,
+            reclaimed: summary.stats.reclaimed,
+          },
+          todayAmount: summary.todayAmount,
+          entries: summary.todayEntries,
         }}
       />
 
       <div className="mt-3">
         <PactConsistency
+          successWord={vocabularyFor(summary.config).successWord}
+          unitOfTime={summary.stats.unitOfTime}
           days={consistency}
           successRate={recordedDays > 0 ? keptDays / recordedDays : null}
           keptDays={keptDays}

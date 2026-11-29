@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { createSession, hashPassword, setSessionCookie } from '@/lib/auth';
 import { handler, fail } from '@/lib/api';
-import { ensureDefaultPact } from '@/lib/pacts';
 import { seedNewUserDefaults } from '@/lib/onboarding';
 import { acceptInvitation, peekInvitation } from '@/lib/invitations';
 import { rateLimit, clientKey } from '@/lib/rate-limit';
@@ -85,8 +84,10 @@ export async function POST(request: Request) {
     }
 
     if (isParticipant) {
+      // No pact is created here on purpose. Which habit someone is fighting is
+      // theirs to choose, and a soda pact nobody asked for was the old
+      // assumption this app was built on.
       await seedNewUserDefaults(user.id);
-      await ensureDefaultPact(user.id, timezone || 'America/Chicago');
     }
 
     const jwt = await createSession(user.id, request.headers.get('user-agent') ?? undefined);

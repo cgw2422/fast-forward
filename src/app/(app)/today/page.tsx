@@ -10,6 +10,7 @@ import { DASHBOARD_CARDS, getDashboardLayout } from '@/lib/dashboard';
 import { getProgressSummary } from '@/lib/progress';
 import { getTodayVitals } from '@/lib/vitals-data';
 import { listPacts } from '@/lib/pacts';
+import { progressFor, vocabularyFor } from '@/lib/pact-config';
 import { recentCheers } from '@/lib/cheers';
 import { availableRecap } from '@/lib/recap-store';
 import {
@@ -171,7 +172,9 @@ async function TodayContent() {
     .filter((summary) => summary.pact.trackMoney)
     .reduce((sum, summary) => sum + summary.savings.savedThisWeek, 0);
 
-  const pactCard = primary
+  const pactVocab = primary ? vocabularyFor(primary.config) : null;
+  const pactProgress = primary ? progressFor(primary.config, primary.todayAmount, { isToday: true }) : null;
+  const pactCard = primary && pactVocab
     ? {
         id: primary.pact.id,
         name: primary.pact.name,
@@ -181,6 +184,22 @@ async function TodayContent() {
         currentStreak: primary.streak.currentStreak,
         longestStreak: primary.streak.longestStreak,
         recordedToday: primary.recordedToday,
+        goalType: primary.config.goalType,
+        unitOfTime: primary.stats.unitOfTime,
+        goalSentence: pactVocab.targetSentence,
+        todayLabel:
+          pactProgress && pactProgress.target !== null && pactProgress.target > 0 && primary.todayAmount !== null
+            ? `${pactVocab.amount(pactProgress.used)} of ${pactVocab.amount(pactProgress.target)} today`
+            : null,
+        // One-tap amounts, in this pact's unit. An abstinence pact has none:
+        // there is nothing to add up to.
+        quickAdd:
+          primary.config.goalType === 'ABSTAIN'
+            ? []
+            : pactVocab.quickAdd.slice(0, 2).map((amount) => ({
+                amount,
+                label: `+${pactVocab.amount(amount)}`,
+              })),
         savedLabel: savedTotal > 0 ? money(savedTotal) : null,
         savedWeekLabel: savedWeek > 0 ? money(savedWeek) : null,
         week: lastSevenPactDays(primary.days, todayIso),

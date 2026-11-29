@@ -163,11 +163,28 @@ console.log('\nMilestones');
 
   const noMoney = earnedMilestones(summary, { ...savings, savedTotal: 500, itemsAvoided: 300 }, false);
   check('a pact without money earns no money badge', noMoney.some((m) => m.kind === 'MONEY'), false);
-  check('nor an items badge', noMoney.some((m) => m.kind === 'ITEMS'), false);
+  // What you avoided is a count, not a price, so it does not need money on.
+  check('but still counts what it avoided', noMoney.some((m) => m.key === 'items_250'), true);
 
   const withMoney = earnedMilestones(summary, { ...savings, savedTotal: 500, itemsAvoided: 300 }, true);
   check('a pact with money earns $250', withMoney.some((m) => m.key === 'money_250'), true);
   check('and 250 items', withMoney.some((m) => m.key === 'items_250'), true);
+
+  // Building a habit is not avoiding anything, so that badge never appears.
+  const building = earnedMilestones(summary, { ...savings, itemsAvoided: 300 }, {
+    trackMoney: false,
+    goalType: 'BUILD',
+  });
+  check('a build pact earns no avoided badge', building.some((m) => m.kind === 'ITEMS'), false);
+  check('but keeps its streak badges', building.some((m) => m.key === 'streak_14'), true);
+
+  // A day count someone chose for themselves is judged like any other streak.
+  const personal = earnedMilestones(summary, savings, {
+    trackMoney: false,
+    personalDays: [21, 45],
+  });
+  check('a personal 21 days is earned at 29', personal.some((m) => m.key === 'personal_21'), true);
+  check('and 45 days is not', personal.some((m) => m.key === 'personal_45'), false);
 }
 
 console.log('\nStreak and cumulative milestones are distinct');

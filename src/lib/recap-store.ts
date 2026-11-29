@@ -5,6 +5,7 @@ import { getContextFor, moduleOn, type AppContext } from './context';
 import { dayKey, ymd } from './dates';
 import { cheerCounts } from './cheers';
 import { listPacts } from './pacts';
+import { vocabularyFor } from './pact-config';
 import { getCalorieGoal } from './food';
 import { MAX_WEEKLY_LOSS_KG } from './energy';
 import { kgToDisplay, mlToDisplay, volumeLabel, weightLabel, metersToDisplay, distanceLabel } from './units';
@@ -285,6 +286,9 @@ export async function computeRecap(ctx: AppContext, weekStart: string): Promise<
       name: summary.pact.name,
       goblinName: summary.pact.goblinName,
       goblinStyle: summary.pact.goblinStyle,
+      goalType: summary.config.goalType,
+      goalSentence: vocabularyFor(summary.config).targetSentence,
+      unitOfTime: summary.stats.unitOfTime,
       days: dates.map((date) => {
         const status = byDate.get(date);
         return {

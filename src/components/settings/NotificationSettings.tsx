@@ -41,7 +41,7 @@ type Settings = {
   eveningCheckTime: string;
 };
 
-const CATEGORIES = ['Water', 'Pop', 'Move', 'All'] as const;
+const CATEGORIES = ['Water', 'Pacts', 'Move', 'All'] as const;
 
 export function NotificationSettings({
   initial,
@@ -146,7 +146,7 @@ export function NotificationSettings({
                 ? 'On iPhone, add Fast Forward to your Home Screen first (Share → Add to Home Screen), then come back here. Safari can only deliver notifications to an installed app.'
                 : !vapidPublicKey
                   ? 'Push is not configured on the server yet — VAPID keys are missing.'
-                  : 'Water, movement, Pop Pact and daily check reminders, delivered even when the app is closed.'}
+                  : 'Water, movement, pact and daily check reminders, delivered even when the app is closed.'}
             </p>
             <button
               onClick={turnOnReminders}
@@ -213,9 +213,14 @@ export function NotificationSettings({
         </SettingsGroup>
       ) : null}
 
-      {category === 'Pop' || category === 'All' ? (
-        <SettingsGroup title="Pop Pact">
-          <Toggle label="Daily streak reminder" checked={settings.popEnabled} onChange={(v) => patch({ popEnabled: v })} />
+      {category === 'Pacts' || category === 'All' ? (
+        <SettingsGroup title="My Pacts">
+          <Toggle
+            label="Daily reminder"
+            hint="One nudge for a pact you have not recorded yet, named after your own goblin."
+            checked={settings.popEnabled}
+            onChange={(v) => patch({ popEnabled: v })}
+          />
           <TimeRow label="Time" value={settings.popTime} onChange={(v) => patch({ popTime: v })} />
         </SettingsGroup>
       ) : null}

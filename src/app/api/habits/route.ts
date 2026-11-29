@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
 import { handler, fail } from '@/lib/api';
 import { guessAutoSource, isAutoSource } from '@/lib/habit-auto';
+import { pactWordsFor } from '@/lib/pacts';
 
 const habitFields = {
   name: z.string().min(1).max(80),
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
         // can change or clear. Only an explicit choice overrides the guess.
         autoSource:
           parsed.data.autoSource === undefined
-            ? guessAutoSource(parsed.data.name)
+            ? guessAutoSource(parsed.data.name, await pactWordsFor(ctx.user.id))
             : cleanSource(parsed.data.autoSource) ?? null,
         autoPactId: parsed.data.autoPactId ?? null,
         sortOrder: count,

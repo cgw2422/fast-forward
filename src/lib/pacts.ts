@@ -9,38 +9,38 @@ import {
   goblinStage,
   nextMilestone,
   perDay,
+  personalMilestones,
+  type MilestoneOptions,
   projectSavings,
-  summariseStreak,
   unlockedStages,
   type RecordedDay,
 } from './pact-math';
+import { pactStats } from './pact-stats';
+import {
+  PACT_PRESETS,
+  habitNounFor,
+  presetFor,
+  vocabularyFor,
+  type PactConfig,
+} from './pact-config';
 import type { Pact, PactMilestoneKind } from '@prisma/client';
 
-/** The habits offered as presets, each with a goblin to match. */
-export const HABIT_PRESETS: {
-  key: string;
-  label: string;
-  goblinName: string;
-  goblinStyle: string;
-  icon: string;
-  /** Most of these cost money; a few do not. */
-  costly: boolean;
-}[] = [
-  { key: 'SODA', label: 'Soda', goblinName: 'The Pop Goblin', goblinStyle: 'CUP', icon: '🥤', costly: true },
-  { key: 'ENERGY_DRINKS', label: 'Energy drinks', goblinName: 'The Buzz Goblin', goblinStyle: 'CAN', icon: '⚡', costly: true },
-  { key: 'CANDY', label: 'Candy and sweets', goblinName: 'The Sugar Goblin', goblinStyle: 'CANDY', icon: '🍬', costly: true },
-  { key: 'FAST_FOOD', label: 'Fast food', goblinName: 'The Drive-Thru Goblin', goblinStyle: 'BURGER', icon: '🍔', costly: true },
-  { key: 'JUNK_FOOD', label: 'Junk food', goblinName: 'The Snack Goblin', goblinStyle: 'BAG', icon: '🍟', costly: true },
-  { key: 'LATE_NIGHT', label: 'Late-night snacking', goblinName: 'The Midnight Goblin', goblinStyle: 'MOON', icon: '🌙', costly: false },
-  { key: 'MINDLESS_SNACKING', label: 'Mindless snacking', goblinName: 'The Autopilot Goblin', goblinStyle: 'BAG', icon: '🍿', costly: false },
-  { key: 'CAFFEINE', label: 'Excessive caffeine', goblinName: 'The Jitter Goblin', goblinStyle: 'MUG', icon: '☕', costly: true },
-  { key: 'SOCIAL_MEDIA', label: 'Social media', goblinName: 'The Scroll Goblin', goblinStyle: 'PHONE', icon: '📱', costly: false },
-  { key: 'CUSTOM', label: 'Something else', goblinName: 'My Goblin', goblinStyle: 'CUP', icon: '👾', costly: false },
-];
+/**
+ * One list of presets for the whole app. These are starting points: the goal
+ * type, unit, target and wording all stay editable afterwards, and the older
+ * keys are kept so an existing pact still resolves to something sensible.
+ */
+export const HABIT_PRESETS = PACT_PRESETS.map((preset) => ({
+  key: preset.key,
+  label: preset.label,
+  goblinName: preset.goblinName,
+  goblinStyle: preset.goblinStyle,
+  icon: preset.icon,
+  /** Some of these cost money; many do not. */
+  costly: preset.trackMoney,
+}));
 
-export function presetFor(key: string) {
-  return HABIT_PRESETS.find((p) => p.key === key) ?? HABIT_PRESETS[HABIT_PRESETS.length - 1]!;
-}
+export { presetFor, PACT_PRESETS };
 
 function toRecordedDays(
   days: { date: Date; status: string; itemsConsumed: number; baselinePerDay: number; costPerItem: number }[]
@@ -64,6 +64,30 @@ function monthStartKey(today: Date): string {
   return `${ymd(today, 'UTC').slice(0, 7)}-01`;
 }
 
+/**
+ * The stored row, read as a configuration.
+ *
+ * `mode` ELIMINATE is the old name for abstinence, and `limitAmount` is where
+ * a target lived before `targetAmount` existed. Reading both here means no
+ * other file has to know that.
+ */
+export function configFor(pact: Pact): PactConfig {
+  return {
+    name: pact.name,
+    habitNoun: habitNounFor(pact.habitKey, pact.name),
+    goblinName: pact.goblinName,
+    goalType: pact.mode === 'BUILD' ? 'BUILD' : pact.mode === 'REDUCE' ? 'REDUCE' : 'ABSTAIN',
+    unit: (pact.unit as PactConfig['unit']) ?? 'ITEMS',
+    unitLabel: pact.unitLabel,
+    target: pact.targetAmount ?? pact.limitAmount ?? null,
+    targetPeriod: (pact.targetPeriod === 'WEEK' ? 'WEEK' : 'DAY') as 'DAY' | 'WEEK',
+    baseline: pact.baselineAmount,
+    baselinePeriod: (pact.baselinePeriod === 'WEEK' ? 'WEEK' : 'DAY') as 'DAY' | 'WEEK',
+    costPerUnit: pact.costPerItem,
+    trackMoney: pact.trackMoney,
+  };
+}
+
 export type PactSummary = Awaited<ReturnType<typeof summarisePact>>;
 
 /** Everything the dashboard needs for one pact, in one place. */
@@ -83,13 +107,29 @@ export async function summarisePact(pact: Pact, timezone: string) {
     weekStartKey(today),
     monthStartKey(today)
   );
-  const streak = summariseStreak(
-    recorded,
+  // Statistics follow the pact's own rules: a limit is judged against the
+  // limit, a target against the target, and a day nobody recorded counts as
+  // neither a win nor a loss.
+  const config = configFor(pact);
+  const stats = pactStats(
+    config,
+    // The stored status travels with each day so a finished day keeps the
+    // verdict it was recorded with, whatever the goal says now.
+    recorded.map((day) => ({
+      date: day.date,
+      amount: day.itemsConsumed,
+      status: day.status,
+    })),
     ymd(pact.startDate, 'UTC'),
-    ymd(pact.streakStart, 'UTC'),
     todayString,
     pact.longestStreakDays
   );
+  const streak = {
+    currentStreak: stats.currentStreak,
+    longestStreak: stats.longestStreak,
+    successfulDays: stats.successfulDays,
+    daysSinceStart: stats.totalDays,
+  };
 
   const projection = projectSavings(
     pact.baselineAmount,
@@ -105,16 +145,32 @@ export async function summarisePact(pact: Pact, timezone: string) {
     orderBy: { earnedAt: 'asc' },
   });
 
+  // Today's individual entries, so the recorder can show and correct them.
+  const todayEntries = await prisma.pactEntry.findMany({
+    where: { pactId: pact.id, date: today },
+    orderBy: { loggedAt: 'asc' },
+  });
+  const todayDay = days.find((d) => ymd(d.date, 'UTC') === todayString) ?? null;
+
   return {
     pact,
+    config,
+    stats,
     savings,
     projection,
     streak,
     milestones: stored,
-    next: nextMilestone(streak, savings, pact.trackMoney),
+    next: nextMilestone(streak, savings, milestoneOptions(pact, config)),
     goblin: goblinStage(streak.currentStreak),
     unlockedGoblins: unlockedStages(streak.longestStreak),
-    recordedToday: days.some((d) => ymd(d.date, 'UTC') === todayString),
+    recordedToday: todayDay !== null,
+    todayAmount: todayDay ? todayDay.itemsConsumed : null,
+    todayEntries: todayEntries.map((entry) => ({
+      id: entry.id,
+      amount: entry.amount,
+      note: entry.note,
+      at: entry.loggedAt.toISOString(),
+    })),
     days: recorded,
   };
 }
@@ -126,7 +182,11 @@ export async function summarisePact(pact: Pact, timezone: string) {
  */
 export async function awardMilestones(pact: Pact, timezone: string) {
   const summary = await summarisePact(pact, timezone);
-  const due = earnedMilestones(summary.streak, summary.savings, pact.trackMoney);
+  const due = earnedMilestones(
+    summary.streak,
+    summary.savings,
+    milestoneOptions(pact, summary.config)
+  );
   const already = new Set(summary.milestones.map((m) => m.key));
 
   const fresh = [];
@@ -162,20 +222,71 @@ export async function awardMilestones(pact: Pact, timezone: string) {
  * what lets someone correct their numbers later without rewriting savings
  * they have already banked.
  */
+/**
+ * The stored day status for an amount, judged by the pact's own rules.
+ *
+ * CLEAN / WITHIN_LIMIT / SLIP are the column's values; what they mean depends
+ * on the goal. For a target, reaching it is CLEAN and falling short is SLIP —
+ * a shortfall is not a moral failure, it is just a day that did not meet the
+ * goal, and nothing in the interface calls it anything harsher.
+ */
+export function statusFor(config: PactConfig, amount: number): 'CLEAN' | 'WITHIN_LIMIT' | 'SLIP' {
+  if (config.goalType === 'BUILD') {
+    return amount >= (config.target ?? 0) ? 'CLEAN' : 'SLIP';
+  }
+  if (config.goalType === 'ABSTAIN') {
+    return amount <= 0 ? 'CLEAN' : 'SLIP';
+  }
+  const limit = config.target ?? 0;
+  if (amount <= 0) return 'CLEAN';
+  return amount <= limit ? 'WITHIN_LIMIT' : 'SLIP';
+}
+
+/**
+ * Rewrites a day's total from its individual entries.
+ *
+ * Entries are the record; the day row is a running total kept beside them so
+ * every existing query keeps working. Called after any entry is added,
+ * edited or removed.
+ */
+export async function recomputeDay(pact: Pact, day: Date, timezone: string) {
+  const entries = await prisma.pactEntry.findMany({
+    where: { pactId: pact.id, date: day },
+    select: { amount: true },
+  });
+
+  // No entries left means the day is unrecorded again, not a zero.
+  if (entries.length === 0) {
+    await prisma.pactDay.deleteMany({ where: { pactId: pact.id, date: day } });
+    return null;
+  }
+
+  const total = entries.reduce((sum, entry) => sum + entry.amount, 0);
+  return recordDay(pact, day, total, null, timezone);
+}
+
+/**
+ * Writes one day's total.
+ *
+ * `day` must already be a day key — midnight UTC for the person's own
+ * calendar day, as `dayKey`/`todayKey` return. It used to be normalised again
+ * in here, which silently moved every recomputed day one day earlier for
+ * anyone west of UTC.
+ */
 export async function recordDay(
   pact: Pact,
-  date: Date,
+  day: Date,
   itemsConsumed: number,
   note: string | null,
   timezone: string
 ) {
   const baselinePerDay = perDay(pact.baselineAmount, pact.baselinePeriod);
-  const allowedPerDay = pact.mode === 'REDUCE' ? perDay(pact.limitAmount, pact.limitPeriod) : 0;
+  const config = configFor(pact);
 
-  const status =
-    itemsConsumed <= 0 ? 'CLEAN' : itemsConsumed <= allowedPerDay ? 'WITHIN_LIMIT' : 'SLIP';
-
-  const day = dayKey(date, timezone);
+  // The stored status is the pact's own verdict on the day, so a BUILD pact
+  // that reached its target reads as kept rather than as a slip for having a
+  // number above zero.
+  const status = statusFor(config, itemsConsumed);
 
   await prisma.pactDay.upsert({
     where: { pactId_date: { pactId: pact.id, date: day } },
@@ -244,32 +355,48 @@ export async function listPacts(userId: string, timezone: string) {
   };
 }
 
+/**
+ * The words that identify someone's pacts: the pact name, the goblin's name
+ * and the habit noun. Used to link a tiny-win habit to the right pact without
+ * guessing from a hardcoded list of habits.
+ */
+export async function pactWordsFor(userId: string): Promise<string[]> {
+  const pacts = await prisma.pact.findMany({
+    where: { userId, status: { not: 'ARCHIVED' } },
+    select: { name: true, goblinName: true, habitKey: true },
+  });
+  const words = new Set<string>();
+  for (const pact of pacts) {
+    words.add(pact.name);
+    words.add(pact.goblinName);
+    words.add(habitNounFor(pact.habitKey, pact.name));
+  }
+  return [...words].filter((word) => word.trim().length >= 3);
+}
+
 export function milestoneDefinition(key: string) {
+  const personal = /^personal_(\d+)$/.exec(key);
+  if (personal) return personalMilestones([Number(personal[1])])[0] ?? null;
   return ALL_MILESTONES.find((m) => m.key === key) ?? null;
 }
 
-
-/**
- * Ensures someone running the Pop Pact module has at least one pact. Used by
- * signup and by setup, and never creates a second one.
- */
-export async function ensureDefaultPact(userId: string, timezone: string) {
-  const existing = await prisma.pact.findFirst({ where: { userId } });
-  if (existing) return existing;
-
-  const preset = presetFor('SODA');
-  const start = todayKey(timezone);
-  return prisma.pact.create({
-    data: {
-      userId,
-      name: 'The Pop Pact',
-      habitKey: preset.key,
-      goblinName: preset.goblinName,
-      goblinStyle: preset.goblinStyle,
-      goblinIcon: preset.icon,
-      startDate: start,
-      streakStart: start,
-      trackMoney: false,
-    },
-  });
+/** How this pact's milestones are judged: its goal, its price, its own days. */
+function milestoneOptions(pact: Pact, config: PactConfig): MilestoneOptions {
+  const vocab = vocabularyFor(config);
+  // Time comes back to you; servings and cigarettes are avoided.
+  const verb = config.unit === 'MINUTES' || config.unit === 'HOURS' ? 'reclaimed' : 'avoided';
+  return {
+    trackMoney: pact.trackMoney && (pact.costPerItem ?? 0) > 0,
+    goalType: config.goalType,
+    personalDays: pact.milestoneDays,
+    amountLabel: (count) => ({
+      label: `${vocab.amount(count)} ${verb}`,
+      message:
+        verb === 'reclaimed'
+          ? `${vocab.amount(count)} you spent on something else.`
+          : `${vocab.amount(count)} you decided against, one at a time.`,
+    }),
+  };
 }
+
+

@@ -4,8 +4,8 @@ import { getContext } from '@/lib/context';
 import { syncAutoVotesQuietly } from '@/lib/habit-sync';
 import { handler, fail } from '@/lib/api';
 import { NotFoundError } from '@/lib/authz';
-import { todayKey } from '@/lib/dates';
-import { awardMilestones, presetFor, recordDay } from '@/lib/pacts';
+import { dayKey, todayKey } from '@/lib/dates';
+import { awardMilestones, presetFor, recomputeDay, recordDay } from '@/lib/pacts';
 import { logTimeline } from '@/lib/timeline';
 import { sendOnce } from '@/lib/push';
 import { preferredName } from '@/lib/names';
@@ -21,7 +21,12 @@ const createSchema = z.object({
   goblinIcon: z.string().max(8).nullable().optional(),
   motivation: z.string().max(500).nullable().optional(),
   reasons: z.array(z.string().min(1).max(200)).max(10).optional(),
-  mode: z.enum(['ELIMINATE', 'REDUCE']).default('ELIMINATE'),
+  mode: z.enum(['ELIMINATE', 'REDUCE', 'BUILD']).default('ELIMINATE'),
+  /** What is being counted; drives every label in the interface. */
+  unit: z.string().min(1).max(20).default('ITEMS'),
+  unitLabel: z.string().max(30).nullable().optional(),
+  targetAmount: z.number().min(0).max(100000).nullable().optional(),
+  targetPeriod: period.default('DAY'),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   limitAmount: z.number().min(0).max(1000).nullable().optional(),
@@ -30,6 +35,8 @@ const createSchema = z.object({
   baselinePeriod: period.default('DAY'),
   costPerItem: z.number().min(0).max(10000).nullable().optional(),
   trackMoney: z.boolean().default(false),
+  /** Day counts this person wants celebrated, on top of the built-in ones. */
+  milestoneDays: z.array(z.number().int().min(1).max(10000)).max(20).optional(),
   shareWithSupporters: z.boolean().default(false),
 });
 
@@ -43,9 +50,26 @@ const schema = z.discriminatedUnion('action', [
     action: z.literal('record_day'),
     id: z.string(),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    itemsConsumed: z.number().min(0).max(1000).default(0),
+    itemsConsumed: z.number().min(0).max(100000).default(0),
     note: z.string().max(300).nullable().optional(),
   }),
+  // One logged amount. Several a day are normal: fifteen minutes at lunch,
+  // ten more in the evening.
+  z.object({
+    action: z.literal('add_entry'),
+    id: z.string(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    amount: z.number().min(0).max(100000),
+    note: z.string().max(300).nullable().optional(),
+  }),
+  z.object({
+    action: z.literal('edit_entry'),
+    id: z.string(),
+    entryId: z.string(),
+    amount: z.number().min(0).max(100000),
+    note: z.string().max(300).nullable().optional(),
+  }),
+  z.object({ action: z.literal('delete_entry'), id: z.string(), entryId: z.string() }),
   z.object({ action: z.literal('set_status'), id: z.string(), status: z.enum(['ACTIVE', 'PAUSED', 'COMPLETED', 'ARCHIVED']) }),
   z.object({ action: z.literal('craving_resisted'), id: z.string(), note: z.string().max(300).optional() }),
   z.object({ action: z.literal('delete'), id: z.string() }),
@@ -76,12 +100,17 @@ export async function POST(request: Request) {
           startDate: start,
           endDate: input.endDate ? new Date(`${input.endDate}T00:00:00.000Z`) : null,
           streakStart: start,
-          limitAmount: input.limitAmount ?? null,
-          limitPeriod: input.limitPeriod,
+          limitAmount: input.targetAmount ?? input.limitAmount ?? null,
+          limitPeriod: input.targetPeriod ?? input.limitPeriod,
+          targetAmount: input.targetAmount ?? input.limitAmount ?? null,
+          targetPeriod: input.targetPeriod ?? input.limitPeriod,
+          unit: input.unit,
+          unitLabel: input.unitLabel ?? null,
           baselineAmount: input.baselineAmount ?? null,
           baselinePeriod: input.baselinePeriod,
           costPerItem: input.costPerItem ?? null,
           trackMoney: input.trackMoney,
+          milestoneDays: input.milestoneDays ?? [],
           shareWithSupporters: input.shareWithSupporters,
         },
       });
@@ -103,28 +132,93 @@ export async function POST(request: Request) {
           motivation: input.motivation === undefined ? undefined : input.motivation,
           reasons: input.reasons ?? undefined,
           mode: input.mode ?? undefined,
+          startDate: input.startDate
+            ? new Date(`${input.startDate}T00:00:00.000Z`)
+            : undefined,
           endDate:
             input.endDate === undefined
               ? undefined
               : input.endDate
                 ? new Date(`${input.endDate}T00:00:00.000Z`)
                 : null,
-          limitAmount: input.limitAmount === undefined ? undefined : input.limitAmount,
-          limitPeriod: input.limitPeriod ?? undefined,
+          // Renaming, re-skinning or re-targeting a pact never touches its
+          // history: PactDay rows keep the snapshot they were saved with, so
+          // a day already judged stays judged the way it was.
+          limitAmount: input.targetAmount === undefined ? undefined : input.targetAmount,
+          limitPeriod: input.targetPeriod ?? undefined,
+          targetAmount: input.targetAmount === undefined ? undefined : input.targetAmount,
+          targetPeriod: input.targetPeriod ?? undefined,
+          unit: input.unit ?? undefined,
+          unitLabel: input.unitLabel === undefined ? undefined : input.unitLabel,
           // Changing the baseline or price only affects days recorded from
           // now on; past days keep the snapshot they were saved with.
           baselineAmount: input.baselineAmount === undefined ? undefined : input.baselineAmount,
           baselinePeriod: input.baselinePeriod ?? undefined,
           costPerItem: input.costPerItem === undefined ? undefined : input.costPerItem,
           trackMoney: input.trackMoney ?? undefined,
+          milestoneDays: input.milestoneDays ?? undefined,
           shareWithSupporters: input.shareWithSupporters ?? undefined,
         },
       });
       return { ok: true, pactId: updated.id };
     }
 
+    /* ---- entries: several a day, each editable on its own ---- */
+
+    if (input.action === 'add_entry') {
+      const day = input.date
+        ? new Date(`${input.date}T00:00:00.000Z`)
+        : dayKey(new Date(), ctx.timezone);
+      await prisma.pactEntry.create({
+        data: { pactId: pact.id, date: day, amount: input.amount, note: input.note ?? null },
+      });
+      await recomputeDay(pact, day, ctx.timezone);
+      const refreshed = await prisma.pact.findFirstOrThrow({ where: { id: pact.id } });
+      const milestones = await awardMilestones(refreshed, ctx.timezone);
+      await syncAutoVotesQuietly({
+        userId: ctx.user.id,
+        timezone: ctx.timezone,
+        source: 'PACT',
+        when: day,
+        pactId: pact.id,
+      });
+      return {
+        ok: true,
+        milestones: milestones.map((m) => ({ key: m.key, label: m.label, message: m.message })),
+      };
+    }
+
+    if (input.action === 'edit_entry' || input.action === 'delete_entry') {
+      const entry = await prisma.pactEntry.findFirst({
+        where: { id: input.entryId, pactId: pact.id },
+      });
+      if (!entry) throw new NotFoundError();
+
+      if (input.action === 'delete_entry') {
+        await prisma.pactEntry.delete({ where: { id: entry.id } });
+      } else {
+        await prisma.pactEntry.update({
+          where: { id: entry.id },
+          data: { amount: input.amount, note: input.note ?? null },
+        });
+      }
+
+      await recomputeDay(pact, entry.date, ctx.timezone);
+      await syncAutoVotesQuietly({
+        userId: ctx.user.id,
+        timezone: ctx.timezone,
+        source: 'PACT',
+        when: entry.date,
+        pactId: pact.id,
+      });
+      return { ok: true };
+    }
+
     if (input.action === 'record_day') {
-      const date = input.date ? new Date(`${input.date}T12:00:00.000Z`) : new Date();
+      // recordDay takes a day key, so the conversion happens exactly once.
+      const date = input.date
+        ? new Date(`${input.date}T00:00:00.000Z`)
+        : todayKey(ctx.timezone);
       const result = await recordDay(
         pact,
         date,
@@ -233,7 +327,13 @@ export async function PATCH(request: Request) {
     const ctx = await getContext();
     const pact = await prisma.pact.findFirst({ where: { id: body.data.id, userId: ctx.user.id } });
     if (!pact) throw new NotFoundError();
-    const result = await recordDay(pact, new Date(), body.data.itemsConsumed, null, ctx.timezone);
+    const result = await recordDay(
+      pact,
+      todayKey(ctx.timezone),
+      body.data.itemsConsumed,
+      null,
+      ctx.timezone
+    );
     return { ok: true, status: result.status };
   });
 }

@@ -13,6 +13,16 @@ export type PactCardData = {
   currentStreak: number;
   longestStreak: number;
   recordedToday: boolean;
+  /** What a good day means here, so the card can offer the right buttons. */
+  goalType: 'ABSTAIN' | 'REDUCE' | 'BUILD';
+  /** Whether the streak counts days or weeks. */
+  unitOfTime: 'day' | 'week';
+  /** "15 of 30 minutes" — only where there is an amount to show. */
+  todayLabel: string | null;
+  /** The sentence describing the goal, in the person's own words. */
+  goalSentence: string;
+  /** One-tap amounts for a pact with something to count. */
+  quickAdd: { amount: number; label: string }[];
   /** Money saved across every pact that tracks it, already formatted. */
   savedLabel: string | null;
   savedWeekLabel: string | null;
@@ -42,10 +52,14 @@ export function GoblinCard({
   collapsed,
 }: {
   pact: PactCardData;
-  onRecord: () => void;
+  /** null records a clear day; a number logs that amount. */
+  onRecord: (amount: number | null) => void;
   busy: boolean;
   collapsed: boolean;
 }) {
+  // An abstinence pact has one honest button. Anything with an amount gets
+  // the amounts themselves, because "Record" would be a guess.
+  const counting = pact.goalType !== 'ABSTAIN' && pact.quickAdd.length > 0;
   return (
     <div>
       <div className="flex items-center gap-3">
@@ -61,7 +75,8 @@ export function GoblinCard({
                 <span className="text-[15px] font-extrabold tabular-nums text-cream">
                   {pact.currentStreak}
                 </span>{' '}
-                day{pact.currentStreak === 1 ? '' : 's'}
+                {pact.unitOfTime}
+                {pact.currentStreak === 1 ? '' : 's'}
               </span>
               <span className="text-[11px] text-slate">
                 best{' '}
@@ -74,7 +89,20 @@ export function GoblinCard({
           </Link>
         </div>
 
-        {pact.recordedToday ? (
+        {counting ? (
+          <div className="flex shrink-0 gap-1">
+            {pact.quickAdd.slice(0, 2).map((option) => (
+              <button
+                key={option.amount}
+                onClick={() => onRecord(option.amount)}
+                disabled={busy}
+                className="rounded-lg border border-lime/40 bg-lime/10 px-2.5 py-1.5 text-[11px] font-bold text-lime transition active:scale-[0.97] disabled:opacity-50"
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        ) : pact.recordedToday ? (
           <span
             className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-mint/30 bg-mint/10 text-mint"
             title="Today is recorded"
@@ -83,7 +111,7 @@ export function GoblinCard({
           </span>
         ) : (
           <button
-            onClick={onRecord}
+            onClick={() => onRecord(null)}
             disabled={busy}
             className="shrink-0 rounded-lg border border-lime bg-lime px-3 py-1.5 text-[11px] font-bold text-midnight transition active:scale-[0.97] disabled:opacity-50"
           >
@@ -94,7 +122,10 @@ export function GoblinCard({
 
       {!collapsed ? (
         <>
-          <div className="mt-2.5 grid grid-cols-7 gap-1">
+          <p className="mt-1.5 text-[10px] text-slate">
+            {pact.todayLabel ?? pact.goalSentence}
+          </p>
+          <div className="mt-2 grid grid-cols-7 gap-1">
             {pact.week.map((day) => (
               <div key={day.date} className="flex flex-col items-center gap-0.5">
                 <span className="text-[8px] font-bold uppercase text-slate">{day.initial}</span>

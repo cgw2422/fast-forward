@@ -415,12 +415,14 @@ export function TodayCards({
           pact={snapshot.pact}
           collapsed={isCollapsed('popPact')}
           busy={busy === 'pact'}
-          onRecord={() =>
+          onRecord={(amount) =>
             quick(
               'pact',
               '/api/pacts',
-              { action: 'record_day', id: snapshot.pact?.id, itemsConsumed: 0 },
-              'Day recorded. ⏩'
+              amount === null
+                ? { action: 'record_day', id: snapshot.pact?.id, itemsConsumed: 0 }
+                : { action: 'add_entry', id: snapshot.pact?.id, amount },
+              amount === null ? 'Day recorded. ⏩' : 'Logged. ⏩'
             )
           }
         />
@@ -428,7 +430,7 @@ export function TodayCards({
     ) : (
       <Tile href="/pacts/new" label="My pacts" icon="pact" accent="rgb(var(--c-coral))">
         <Figure value="Pick a goblin" />
-        <p className="mt-0.5 text-[10px] text-slate">Soda, scrolling — your call.</p>
+        <p className="mt-0.5 text-[10px] text-slate">Anything you can measure — your call.</p>
       </Tile>
     )
   ) : null;

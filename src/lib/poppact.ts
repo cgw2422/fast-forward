@@ -1,7 +1,6 @@
 import 'server-only';
 import { prisma } from './prisma';
 import { daysBetween, todayKey } from './dates';
-import { POP_ACHIEVEMENTS } from './copy';
 import type { PopPact } from '@prisma/client';
 
 export const POP_PACT_DEFAULT_START = '2026-09-06';
@@ -34,15 +33,6 @@ export function totalDaysSinceStart(pact: Pick<PopPact, 'startDate'>, timezone: 
 /** True when the pact is scheduled but hasn't begun yet. */
 export function isPending(pact: Pick<PopPact, 'startDate'>, timezone: string): boolean {
   return daysBetween(pact.startDate, todayKey(timezone)) < 0;
-}
-
-export function nextMilestone(days: number): { days: number; label: string } | null {
-  const next = POP_ACHIEVEMENTS.find((m) => m.days > days);
-  return next ? { days: next.days, label: next.label } : null;
-}
-
-export function earnedMilestones(days: number) {
-  return POP_ACHIEVEMENTS.filter((m) => m.days <= days);
 }
 
 export async function getOrCreatePact(userId: string): Promise<PopPact> {

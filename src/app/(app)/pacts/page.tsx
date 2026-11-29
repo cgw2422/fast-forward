@@ -1,5 +1,6 @@
 import { getParticipantContext } from '@/lib/context';
 import { listPacts } from '@/lib/pacts';
+import { progressFor, vocabularyFor } from '@/lib/pact-config';
 import { PageHeader } from '@/components/PageHeader';
 import { PactList } from '@/components/pacts/PactList';
 
@@ -14,7 +15,10 @@ export default async function PactsPage() {
       <PageHeader title="My Pacts" subtitle="The goblins you are beating" backHref="/log" />
       <PactList
         combined={combined}
-        pacts={summaries.map((s) => ({
+        pacts={summaries.map((s) => {
+          const vocab = vocabularyFor(s.config);
+          const progress = progressFor(s.config, s.todayAmount, { isToday: true });
+          return {
           id: s.pact.id,
           name: s.pact.name,
           goblinName: s.pact.goblinName,
@@ -28,7 +32,16 @@ export default async function PactsPage() {
           trackMoney: s.pact.trackMoney,
           milestones: s.milestones.length,
           recordedToday: s.recordedToday,
-        }))}
+          goalSentence: vocab.targetSentence,
+          unitOfTime: s.stats.unitOfTime,
+          // Only where there is an amount to show: an abstinence pact has
+          // nothing to count up to.
+          todayLabel:
+            progress.target !== null && progress.target > 0 && s.todayAmount !== null
+              ? `${vocab.amount(progress.used)} of ${vocab.amount(progress.target)} today`
+              : null,
+          };
+        })}
       />
     </>
   );

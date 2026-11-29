@@ -4,8 +4,9 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Goblin, type GoblinMood, type GoblinStyle } from './Goblin';
+import { PactRecorder, type PactEntryRow } from './PactRecorder';
+import { vocabularyFor, type PactConfig } from '@/lib/pact-config';
 import { ProgressBar } from '@/components/ui/ProgressRing';
-import { Sheet } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toast';
 
 export type DashboardPact = {
@@ -15,7 +16,7 @@ export type DashboardPact = {
   goblinStyle: string;
   motivation: string | null;
   reasons: string[];
-  mode: 'ELIMINATE' | 'REDUCE';
+  mode: 'ELIMINATE' | 'REDUCE' | 'BUILD';
   status: string;
   trackMoney: boolean;
   limitLabel: string | null;
@@ -40,19 +41,57 @@ export type DashboardData = {
   milestones: { id: string; key: string; label: string; message: string; when: string }[];
   calendar: { date: string; status: string | null; label: string }[];
   recordedToday: boolean;
+  /** The pact read as a configuration; every label comes from this. */
+  config: PactConfig;
+  /** Statistics judged by this pact's own rules. */
+  stats: {
+    successRate: number | null;
+    recordedDays: number;
+    unitOfTime: 'day' | 'week';
+    totalAmount: number;
+    averagePerRecordedDay: number | null;
+    peak: { date: string; amount: number } | null;
+    best: { date: string; amount: number } | null;
+    reclaimed: number | null;
+  };
+  /** Today's total, or null when nothing is recorded yet. */
+  todayAmount: number | null;
+  entries: PactEntryRow[];
 };
+
+/** What the calendar's colours mean, in the terms of this pact's goal. */
+function legendFor(goalType: PactConfig['goalType']): { swatch: string; label: string }[] {
+  const unrecorded = { swatch: 'bg-hairline/[0.07]', label: 'not recorded' };
+  if (goalType === 'BUILD') {
+    return [
+      { swatch: 'bg-lime', label: 'target reached' },
+      { swatch: 'bg-coral/60', label: 'short of it' },
+      unrecorded,
+    ];
+  }
+  if (goalType === 'REDUCE') {
+    return [
+      { swatch: 'bg-lime', label: 'none at all' },
+      { swatch: 'bg-mint/70', label: 'within your limit' },
+      { swatch: 'bg-coral/60', label: 'over it' },
+      unrecorded,
+    ];
+  }
+  return [
+    { swatch: 'bg-lime', label: 'stayed clear' },
+    { swatch: 'bg-coral/60', label: 'had some' },
+    unrecorded,
+  ];
+}
 
 const money = (value: number) =>
   value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 
 export function PactDashboard({ pact, data }: { pact: DashboardPact; data: DashboardData }) {
+  const vocab = vocabularyFor(data.config);
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
-  const [slipOpen, setSlipOpen] = useState(false);
-  const [amount, setAmount] = useState('1');
-  const [note, setNote] = useState('');
-  const [celebrating, setCelebrating] = useState<{ label: string; message: string } | null>(null);
 
   async function post(body: Record<string, unknown>, success?: string) {
     setBusy(true);
@@ -62,32 +101,14 @@ export function PactDashboard({ pact, data }: { pact: DashboardPact; data: Dashb
       body: JSON.stringify({ ...body, id: pact.id }),
     });
     setBusy(false);
-    const data_ = await response.json().catch(() => ({}));
+    const result = await response.json().catch(() => ({}));
     if (!response.ok) {
-      toast(data_?.error ?? 'Could not save that', 'error');
+      toast(result?.error ?? 'Could not save that', 'error');
       return null;
     }
     if (success) toast(success);
     router.refresh();
-    return data_;
-  }
-
-  async function markKept() {
-    const result = await post({ action: 'record_day', itemsConsumed: 0 }, 'Day logged');
-    const earned = result?.milestones?.[0];
-    if (earned) setCelebrating(earned);
-  }
-
-  async function recordSetback() {
-    const result = await post(
-      { action: 'record_day', itemsConsumed: Number(amount) || 1, note: note || null },
-      'Recorded. Tomorrow is day one again.'
-    );
-    if (result) {
-      setSlipOpen(false);
-      setNote('');
-      setAmount('1');
-    }
+    return result;
   }
 
   return (
@@ -101,53 +122,41 @@ export function PactDashboard({ pact, data }: { pact: DashboardPact; data: Dashb
             {data.currentStreak}
           </div>
           <p className="text-sm font-semibold text-slate">
-            day{data.currentStreak === 1 ? '' : 's'} running
+            {data.stats.unitOfTime}
+            {data.currentStreak === 1 ? '' : 's'} running
           </p>
+          <p className="text-[11px] text-slate">{vocab.targetSentence}</p>
           <p className="mt-1 text-[12px] leading-snug text-cream/90">{data.goblin.blurb}</p>
         </div>
       </div>
 
       {/* ------------------------------------------------------- check-in */}
       {pact.status === 'ACTIVE' ? (
-        <div className="ff-card">
-          <div className="ff-label mb-2">
-            {data.recordedToday ? 'Today is recorded' : 'How did today go?'}
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={markKept}
-              className="ff-btn-primary flex-1 py-3.5"
-            >
-              {pact.mode === 'ELIMINATE' ? 'Kept it' : 'Stayed under'}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setSlipOpen(true)}
-              className="ff-btn-secondary flex-1 py-3.5"
-            >
-              Had some
-            </button>
-          </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-slate">
-            Only days you record count towards savings. A blank day is not held against you — it
-            just is not counted either.
+        <>
+          <PactRecorder
+            pactId={pact.id}
+            config={data.config}
+            today={data.todayAmount}
+            entries={data.entries}
+            recordedToday={data.recordedToday}
+          />
+          <p className="px-1 text-[11px] leading-relaxed text-slate">
+            Only days you record are counted. A blank day is not held against you — it is simply a
+            day we know nothing about.
           </p>
-        </div>
+        </>
       ) : null}
 
       {/* -------------------------------------------------------- savings */}
-      {pact.trackMoney ? (
+      {vocab.showMoney && data.daysRecorded > 0 ? (
         <div className="ff-card text-center">
           <div className="ff-label text-lime">Estimated saved</div>
           <div className="mt-1 text-5xl font-extrabold tracking-tight tabular-nums text-cream">
             {money(data.savedTotal)}
           </div>
           <p className="mt-1 text-[12px] text-slate">
-            {Math.round(data.itemsAvoided).toLocaleString('en-US')} avoided over{' '}
-            {data.daysRecorded} recorded day{data.daysRecorded === 1 ? '' : 's'}
+            {vocab.amount(Math.round(data.itemsAvoided))} avoided over {data.daysRecorded} recorded
+            day{data.daysRecorded === 1 ? '' : 's'}
           </p>
           <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-hairline/[0.07] pt-3 text-center">
             {[
@@ -166,7 +175,7 @@ export function PactDashboard({ pact, data }: { pact: DashboardPact; data: Dashb
         </div>
       ) : null}
 
-      {pact.trackMoney && data.projection.perDay > 0 ? (
+      {vocab.showMoney && data.projection.perDay > 0 ? (
         <div className="ff-card">
           <div className="ff-label">If it holds — projected</div>
           <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px]">
@@ -191,12 +200,45 @@ export function PactDashboard({ pact, data }: { pact: DashboardPact; data: Dashb
 
       {/* ------------------------------------------------------ the numbers */}
       <div className="grid grid-cols-2 gap-2">
-        {[
-          ['Longest run', `${data.longestStreak} days`],
-          ['Days kept', String(data.successfulDays)],
-          ['Since starting', `${data.daysSinceStart} days`],
+        {([
+          ['Longest run', `${data.longestStreak} ${data.stats.unitOfTime}s`],
+          [
+            data.config.goalType === 'BUILD' ? 'On target' : 'Days kept',
+            `${data.successfulDays}`,
+          ],
+          [
+            'Success rate',
+            data.stats.successRate === null
+              ? '—'
+              : `${Math.round(data.stats.successRate * 100)}%`,
+          ],
+          ['Recorded', `${data.stats.recordedDays} of ${data.daysSinceStart}`],
+          // Only shown where counting the amount means anything.
+          ...(data.config.unit === 'DONE'
+            ? []
+            : ([
+                [
+                  'Daily average',
+                  data.stats.averagePerRecordedDay === null
+                    ? '—'
+                    : vocab.amount(data.stats.averagePerRecordedDay),
+                ],
+                [
+                  data.config.goalType === 'BUILD' ? 'Best day' : 'Lightest day',
+                  data.config.goalType === 'BUILD'
+                    ? data.stats.peak
+                      ? vocab.amount(data.stats.peak.amount)
+                      : '—'
+                    : data.stats.best
+                      ? vocab.amount(data.stats.best.amount)
+                      : '—',
+                ],
+              ] as [string, string][])),
+          ...(data.stats.reclaimed !== null && data.stats.reclaimed > 0
+            ? ([['Reclaimed', vocab.amount(data.stats.reclaimed)]] as [string, string][])
+            : []),
           ['Milestones', String(data.milestones.length)],
-        ].map(([label, value]) => (
+        ] as [string, string][]).map(([label, value]) => (
           <div key={label} className="ff-card py-3">
             <div className="ff-label">{label}</div>
             <div className="mt-0.5 text-xl font-extrabold tabular-nums text-cream">{value}</div>
@@ -249,18 +291,11 @@ export function PactDashboard({ pact, data }: { pact: DashboardPact; data: Dashb
           ))}
         </div>
         <div className="mt-3 flex flex-wrap gap-3 text-[10px] text-slate">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-lime" /> kept
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-mint/70" /> under the limit
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-coral/60" /> had some
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-hairline/[0.07]" /> not recorded
-          </span>
+          {legendFor(data.config.goalType).map((item) => (
+            <span key={item.label} className="flex items-center gap-1.5">
+              <span className={`h-2.5 w-2.5 rounded-sm ${item.swatch}`} /> {item.label}
+            </span>
+          ))}
         </div>
       </div>
 
@@ -320,14 +355,29 @@ export function PactDashboard({ pact, data }: { pact: DashboardPact; data: Dashb
       </div>
 
       {pact.status === 'ACTIVE' ? (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => post({ action: 'set_status', status: 'PAUSED' }, 'Paused')}
-          className="ff-btn-ghost w-full py-2 text-xs"
-        >
-          Pause this pact
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => post({ action: 'set_status', status: 'PAUSED' }, 'Paused')}
+            className="ff-btn-ghost py-2 text-xs"
+          >
+            Pause this pact
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              post(
+                { action: 'set_status', status: 'ARCHIVED' },
+                'Archived — your history is kept'
+              )
+            }
+            className="ff-btn-ghost py-2 text-xs"
+          >
+            Archive it
+          </button>
+        </div>
       ) : (
         <button
           type="button"
@@ -339,58 +389,13 @@ export function PactDashboard({ pact, data }: { pact: DashboardPact; data: Dashb
         </button>
       )}
 
-      {/* ----------------------------------------------------- slip sheet */}
-      <Sheet open={slipOpen} onClose={() => setSlipOpen(false)} title="How many?">
-        <div className="space-y-4">
-          <p className="text-sm leading-relaxed text-cream">
-            No lecture. Recording it honestly is what makes the rest of the numbers mean anything,
-            and everything you have already earned stays exactly where it is.
-          </p>
-          <input
-            className="ff-input"
-            type="number"
-            inputMode="decimal"
-            min="0"
-            aria-label="How many"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-          />
-          <textarea
-            className="ff-input min-h-[4rem] resize-none"
-            placeholder="What was going on? (optional)"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          <button type="button" disabled={busy} onClick={recordSetback} className="ff-btn-primary w-full py-3.5">
-            Record it
-          </button>
-        </div>
-      </Sheet>
+      {pact.status !== 'ACTIVE' ? (
+        <p className="px-1 text-center text-[11px] text-slate">
+          Paused and archived pacts keep every day you recorded. Restarting picks up where you
+          left off.
+        </p>
+      ) : null}
 
-      {/* -------------------------------------------------- celebration */}
-      <Sheet open={celebrating !== null} onClose={() => setCelebrating(null)} title="Milestone">
-        {celebrating ? (
-          <div className="space-y-4 text-center">
-            <div className="animate-pop-in text-5xl">🏅</div>
-            <h3 className="text-xl font-extrabold tracking-tight text-cream">{celebrating.label}</h3>
-            <p className="text-sm leading-relaxed text-slate">{celebrating.message}</p>
-            <Link
-              href={`/share?kind=pact&pact=${pact.id}`}
-              className="ff-btn-primary w-full py-3.5"
-              onClick={() => setCelebrating(null)}
-            >
-              Share this
-            </Link>
-            <button
-              type="button"
-              onClick={() => setCelebrating(null)}
-              className="ff-btn-ghost w-full py-2 text-xs"
-            >
-              Later
-            </button>
-          </div>
-        ) : null}
-      </Sheet>
     </div>
   );
 }

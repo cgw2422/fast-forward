@@ -15,13 +15,19 @@ export function PactConsistency({
   successRate,
   keptDays,
   recordedDays,
+  successWord = 'kept',
+  unitOfTime = 'day',
 }: {
-  /** One entry per recorded day: 100 when kept, 0 when slipped. */
+  /** One entry per recorded day: 100 when the goal was met, 0 when not. */
   days: DayValue[];
   successRate: number | null;
   keptDays: number;
   recordedDays: number;
+  /** What a good day is called here: "kept", "within limit", "on target". */
+  successWord?: string;
+  unitOfTime?: 'day' | 'week';
 }) {
+  const goodDays = `${unitOfTime === 'week' ? 'Weeks' : 'Days'} ${successWord === 'kept' ? 'kept' : successWord}`;
   const [grain, setGrain] = useState<'week' | 'month'>('week');
 
   const buckets = useMemo(
@@ -70,7 +76,7 @@ export function PactConsistency({
           data={chartData}
           category="habits"
           unit="%"
-          name="Days kept"
+          name={goodDays}
           goal={100}
           yMax={100}
           height={160}
@@ -85,8 +91,8 @@ export function PactConsistency({
           value={successRate === null ? '—' : `${Math.round(successRate * 100)}%`}
           hint="of recorded days"
         />
-        <StatTile label="Days kept" value={keptDays} />
-        <StatTile label="Days recorded" value={recordedDays} />
+        <StatTile label={goodDays} value={keptDays} />
+        <StatTile label={`${unitOfTime === 'week' ? 'Weeks' : 'Days'} recorded`} value={recordedDays} />
       </div>
     </ChartCard>
   );

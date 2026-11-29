@@ -2,19 +2,21 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Goblin } from '@/components/pacts/Goblin';
+import { Goblin, type GoblinStyle } from '@/components/pacts/Goblin';
 import { useToast } from '@/components/ui/Toast';
-import { POP_COPY, POP_DISTRACTIONS } from '@/lib/copy';
+import { PACT_COPY, PACT_DISTRACTIONS } from '@/lib/copy';
 
 export function CravingView({
   reason,
   pactId,
   goblinName,
+  goblinStyle,
   pinned,
 }: {
   reason: string;
   pactId: string;
   goblinName: string;
+  goblinStyle: GoblinStyle;
   pinned?: { sender: string; body: string } | null;
 }) {
   const router = useRouter();
@@ -34,13 +36,13 @@ export function CravingView({
   async function imGood() {
     setBusy(true);
     await post('craving_resisted');
-    toast(POP_COPY.notToday);
+    toast(PACT_COPY.notToday);
     router.push(`/pacts/${pactId}`);
     router.refresh();
   }
 
   function giveDistraction() {
-    const next = POP_DISTRACTIONS[Math.floor(Math.random() * POP_DISTRACTIONS.length)];
+    const next = PACT_DISTRACTIONS[Math.floor(Math.random() * PACT_DISTRACTIONS.length)];
     setDistraction(next);
     void post('craving_resisted', next);
   }
@@ -60,10 +62,14 @@ export function CravingView({
 
         <div className="flex flex-col items-center pt-2 text-center">
           <div className="animate-pop-in">
-            <Goblin size={140} mood="angry" />
+            <Goblin size={140} mood="angry" style={goblinStyle} />
           </div>
-          <h1 className="mt-3 text-[2rem] font-black leading-none tracking-tight text-white">FIZZ EMERGENCY</h1>
-          <p className="mt-2 text-sm font-semibold text-white/75">{POP_COPY.cravingSubtitle}</p>
+          <h1 className="mt-3 text-[2rem] font-black leading-none tracking-tight text-white">
+            {PACT_COPY.cravingTitle}
+          </h1>
+          <p className="mt-2 text-sm font-semibold text-white/75">
+            {PACT_COPY.cravingSubtitle(goblinName)}
+          </p>
         </div>
 
         <div className="mt-7 rounded-2xl bg-black/25 p-5 backdrop-blur-sm">

@@ -248,6 +248,9 @@ console.log('\nPacts, including a clean week');
           name: 'no soda',
           goblinName: 'Fizz',
           goblinStyle: 'CUP',
+          goalType: 'ABSTAIN' as const,
+          goalSentence: 'No soda at all',
+          unitOfTime: 'day' as const,
           days: DATES.map((date) => ({ date, status: 'kept' as const })),
           currentStreak: 21,
           longestStreak: 21,
@@ -260,6 +263,9 @@ console.log('\nPacts, including a clean week');
           name: 'no doomscrolling',
           goblinName: 'Scroll',
           goblinStyle: 'PHONE',
+          goalType: 'REDUCE' as const,
+          goalSentence: 'Up to 30 minutes a day',
+          unitOfTime: 'day' as const,
           days: DATES.map((date, index) => ({
             date,
             status: index === 2 ? ('slip' as const) : ('kept' as const),
@@ -285,6 +291,86 @@ console.log('\nPacts, including a clean week');
   check('the saving is shareable', recap.shareable.some((s) => /\$56 saved/.test(s.text)), true);
   check('a long streak is shareable', recap.shareable.some((s) => /21 days running/.test(s.text)), true);
   check('a custom pact is named, not "soda"', recap.shareable.some((s) => /doomscrolling/.test(s.text)), false);
+}
+
+console.log('\nA habit-building pact is recapped in its own terms');
+{
+  const recap = buildRecap(
+    base({
+      pacts: [
+        {
+          id: 'p3',
+          name: 'Reading',
+          goblinName: 'The Someday Goblin',
+          goblinStyle: 'PHONE',
+          goalType: 'BUILD',
+          goalSentence: 'At least 20 minutes a day',
+          unitOfTime: 'day',
+          days: DATES.map((date) => ({ date, status: 'kept' as const })),
+          currentStreak: 7,
+          longestStreak: 7,
+          savedThisWeek: null,
+          savedTotal: null,
+          milestones: [],
+        },
+      ],
+    })
+  );
+  const pacts = recap.sections.find((s) => s.kind === 'pacts');
+  if (pacts?.kind === 'pacts') {
+    check('seven days on target', pacts.data.pacts[0].keptDays, 7);
+    check('no money figure', pacts.data.totalSavedThisWeek, null);
+    check(
+      'and the message is about doing it, not avoiding it',
+      /A full week of reading/.test(pacts.data.message),
+      true
+    );
+    check('never "clean"', /clean/i.test(pacts.data.message), false);
+  }
+  check(
+    'the share line reads right',
+    recap.shareable.some((s) => /A full week of reading/.test(s.text)),
+    true
+  );
+}
+
+console.log('\nA weekly pact is judged on its week, not seven days');
+{
+  const recap = buildRecap(
+    base({
+      pacts: [
+        {
+          id: 'p4',
+          name: 'Exercise',
+          goblinName: 'The Couch Goblin',
+          goblinStyle: 'PHONE',
+          goalType: 'BUILD',
+          goalSentence: 'At least 3 sessions a week',
+          unitOfTime: 'week',
+          // Three sessions, four days with nothing logged: the week was met.
+          days: DATES.map((date, index) => ({
+            date,
+            status: index < 3 ? ('kept' as const) : ('none' as const),
+          })),
+          currentStreak: 1,
+          longestStreak: 1,
+          savedThisWeek: null,
+          savedTotal: null,
+          milestones: [],
+        },
+      ],
+    })
+  );
+  const pacts = recap.sections.find((s) => s.kind === 'pacts');
+  if (pacts?.kind === 'pacts') {
+    check('three recorded days', pacts.data.pacts[0].recordedDays, 3);
+    check('all of them on target', pacts.data.pacts[0].keptDays, 3);
+    check(
+      'counts as a full week',
+      /A full week of exercise/.test(pacts.data.message),
+      true
+    );
+  }
 }
 
 console.log('\nComparing with last week');
