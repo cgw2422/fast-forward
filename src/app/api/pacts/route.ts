@@ -5,7 +5,13 @@ import { syncAutoVotesQuietly } from '@/lib/habit-sync';
 import { handler, fail } from '@/lib/api';
 import { NotFoundError } from '@/lib/authz';
 import { dayKey, todayKey } from '@/lib/dates';
-import { awardMilestones, presetFor, recomputeDay, recordDay } from '@/lib/pacts';
+import {
+  awardMilestones,
+  carryForwardDayTotal,
+  presetFor,
+  recomputeDay,
+  recordDay,
+} from '@/lib/pacts';
 import { logTimeline } from '@/lib/timeline';
 import { sendOnce } from '@/lib/push';
 import { preferredName } from '@/lib/names';
@@ -169,6 +175,9 @@ export async function POST(request: Request) {
       const day = input.date
         ? new Date(`${input.date}T00:00:00.000Z`)
         : dayKey(new Date(), ctx.timezone);
+      // A day recorded as a bare total, from before entries existed, becomes
+      // an entry first so adding to it does not replace it.
+      await carryForwardDayTotal(pact, day);
       await prisma.pactEntry.create({
         data: { pactId: pact.id, date: day, amount: input.amount, note: input.note ?? null },
       });

@@ -1140,3 +1140,236 @@ backup availability cannot be confirmed; photo-storage persistence can only be
 checked from the live admin Instance tab; and WebKit is not installed in this
 container, so Safari's own engine remains untested — the iPhone runs above
 exercise the iPhone viewport under Chromium.
+
+---
+
+# Part five — pacts that fit any habit, and both roles at once
+
+**Commits:** `a01370e`, `75f7ba1`, `40bcbd9`, `33a9f22`
+**Scope:** 61 files, +5,436 / −714 lines
+**Tests:** `npm test` passes **776 checks** (211 new), plus 123 HTTP
+authorization checks against a throwaway database.
+
+## 37. The pact system was soda with extra steps
+
+The habit was configurable. Nothing else was. Someone who picked social media
+got two buttons reading "Kept It" and "Had Some", a money-saved card for a
+habit that costs nothing, a streak that counted every day nobody recorded, and
+no way to say how long they had spent. The example in the brief — a 30-minute
+daily limit that could not be entered, let alone tracked — was exactly right.
+
+The fix was not to special-case social media. It was to make a pact a
+**configuration** and derive everything else from it.
+
+**`src/lib/pact-config.ts`** holds the configuration and the vocabulary built
+from it:
+
+- **Goal types.** Stop it completely, cut it down, build something good.
+- **Twelve units.** Minutes, hours, times, servings, drinks, items, dollars,
+  pages, sessions, cigarettes, a plain done/not-done, and a unit you name
+  yourself.
+- **Daily or weekly targets**, as a ceiling or a minimum.
+- **A vocabulary**: the prompt, the buttons, the goal sentence, the word for a
+  good day, the quick-add amounts, whether money means anything here, whether
+  "remaining" or "to go" is the right phrase, and whether the period is today
+  or this week. Every string the pact UI shows comes from here.
+
+**`src/lib/pact-stats.ts`** judges the days:
+
+- A streak is consecutive **recorded and met** periods. Silence extends
+  nothing and breaks nothing.
+- Incomplete, unrecorded and confirmed are three different states, and today
+  is never finalised early.
+- A weekly goal is judged over its week, not as seven daily ones.
+- A longest streak already earned is a floor: no recalculation takes a record
+  away.
+
+**`PactEntry`** makes several entries a day normal — fifteen minutes at lunch,
+ten more in the evening — each editable and removable, with the day's total
+recomputed from them.
+
+What that produces, with nothing habit-specific anywhere in the code:
+
+| Pact | What the screen says |
+| --- | --- |
+| No soda | "How did soda go today?" · *Stayed clear of soda* / *Had some soda* |
+| Social media, 30 min/day | "15 of 30 minutes · 15 minutes remaining" · +5 +10 +15 +30 |
+| Energy drinks, 1/day | "1 of 1 drink · Right on your limit" |
+| Gaming, 2 hr/day | "0.5 of 2 hours" · +0.5 +1 +2 |
+| Reading, 20 min/day | "15 of 20 minutes · 5 minutes to go" |
+| Exercise, 3 sessions/week | "1 of 3 sessions · 2 sessions to go", streak counted in weeks |
+| Prayer, daily | *Did it today* — one button, no counters |
+| Two chapters a day (custom unit) | "At least 2 chapters a day" |
+
+Money appears only where a price is configured. "Avoided" appears only where
+something is being avoided — a reading habit is never told what it avoided,
+and a time limit now earns "75 minutes reclaimed" rather than "75 Avoided".
+Going over a moderation limit reads "5 minutes over today. Tomorrow starts at
+zero again." — recorded, not scolded.
+
+## 38. Editing a pact keeps its history
+
+Renaming a pact, swapping its goblin, moving the limit, changing the unit or
+switching from a daily to a weekly goal all leave every recorded day intact.
+That holds because **a finished day keeps the verdict stored when it was
+recorded**; only today is judged by the goal as it now stands. Tightening a
+limit from 30 to 20 minutes does not retroactively turn kept days into slips.
+
+Verified in the browser: renaming "Social media" to "Phone time", renaming its
+goblin, raising the limit to 45 and then switching to 200 minutes a week kept
+all three of the day's entries, the recorded-day count and the streak, and
+moved the streak from days to weeks.
+
+## 39. Participants and supporters are the same kind of account
+
+Someone who tracked their own habits *and* supported somebody else had nowhere
+to see the people they support: the supporter view was behind a navigation tab
+only non-participants were given. The capabilities were already independent in
+the data model; the interface simply did not admit it.
+
+**Community is now three sections**, all available at once:
+
+1. **People I support** — each person's shared pacts with their real goal and
+   honest streak, their shared wins, today's votes and walk where permitted, a
+   prominent **Send encouragement** button, and a way to stop following.
+2. **My supporters** — who supports you, what each can see, whether support
+   runs both ways, the encouragement you have been sent, and a heart or
+   thank-you to answer with.
+3. **Community activity** — the existing feed.
+
+**Encouragement** is a `FamilyMessage` with a kind, so one inbox holds both and
+push notifications already worked. The seven offered phrases are exactly those
+asked for; anything else is a custom note. The recipient can acknowledge or
+take the acknowledgement back, and does not need to be tracking anything to do
+either.
+
+**Today** gains one compact row per person supported — their streak, their most
+recent shared win, and a one-tap cheer — rather than a second dashboard.
+
+**Invitations** now ask what the invitation is *for*: to support you, to track
+alongside you, or both. "Both" is one invitation, not two.
+
+**A supporter can start tracking** from their own profile, without a new
+account. Every relationship, every message sent and every permission granted
+survives it, and it works in reverse too: stopping participating does not cost
+anyone their relationships.
+
+## 40. Privacy, re-checked rather than re-stated
+
+Nothing was loosened. The rule that weight, body measurements and progress
+photos are private to one person still holds, still by **removal** in one
+place, and the supporter payload is still built from granted modules only.
+What is new is that it is now tested from the outside:
+
+- Neither default permission set contains anything on the private-forever
+  list, or the journal.
+- There is no sharable module for food, calories or vitals at all, so no grant
+  can expose them.
+- With **every** grantable module granted — the worst case a participant could
+  configure — the supporter snapshot contains no photos, no weight comparison,
+  and no key for weight, calories, food, vitals or the journal.
+- Support running both ways gives each side exactly what the other granted and
+  nothing more.
+- An administrator with no relationship resolves to no access and cannot read
+  a photo.
+
+73 authorization checks (up from 37) and 123 HTTP checks (up from 104) now
+cover these, including pact entries, encouragement, acknowledgement and
+starting to participate.
+
+## 41. Five bugs found by testing the scenarios
+
+1. **`recordDay` normalised an already-normalised day key**, so every day
+   recomputed from entries landed one day earlier for anyone west of UTC. The
+   first logged minutes went to yesterday; the screen showed zero. Found by
+   logging 15 minutes and watching the figure not move.
+2. **Returning `fail()` from inside `handler()`** wrapped one response in
+   another and answered **200**: an empty encouragement note and a disallowed
+   reaction were both accepted. Now a thrown `InvalidInputError` maps to 422.
+   Swept the other 84 `fail()` call sites; no other route did this.
+3. **A weekly goal measured today against the weekly target**, so three
+   sessions a week read "1 of 3 today". The running total now covers the
+   goal's own period and says "this week".
+4. **A yes/no habit got a progress bar**, quick-add amounts and the phrase
+   "done of done today". It now gets one button and reads as a state.
+5. **A day recorded before entries existed would have been replaced** by the
+   first entry added to it: recomputing from entries alone discarded the
+   stored total. The existing total now becomes an entry of its own first, so
+   an existing user who taps "+1" on a day they already recorded ends with the
+   sum, not the new figure alone. This one is covered by a database-backed
+   test (`npm run test:pacts-db`).
+
+Also fixed along the way: a typed unit of "chapters" became "chapterses"; a
+money chip read "$0.00 saved" where nothing had been saved; and supporters were
+shown the old days-since-anchor streak rather than the honest one.
+
+## 42. Existing accounts
+
+New accounts no longer get a soda pact nobody asked for — which habit someone
+is fighting is theirs to choose, and the dashboard offers to start one. Every
+existing pact keeps working:
+
+- `mode` gains `BUILD`; `ELIMINATE` and `REDUCE` are untouched.
+- `targetAmount` / `targetPeriod` are backfilled from `limitAmount` /
+  `limitPeriod`, and both columns are written on every save.
+- `unit` is backfilled by habit: drinks for soda and energy drinks,
+  cigarettes for smoking, minutes for social media, items otherwise.
+- Streaks, savings, milestones and recorded days are all preserved.
+- Milestone labels already earned keep the wording they were earned with.
+
+**Migration replay, on production-shaped data.** A database was built to the
+state before this work, filled with an old Pop Pact (41-day record, three
+recorded days, an earned milestone), an energy-drink limit, and a pinned
+family message; then the three new migrations were applied. Every row and
+every figure came through unchanged, the backfill produced exactly the
+configuration above, the old message reads as a `MESSAGE` and keeps its pin,
+and all three migrations are **idempotent** — re-running them is a no-op.
+
+**Rollback.** All three migrations are additive only: new nullable columns,
+new columns with defaults, two new enum values, one new table, one new index.
+No column is dropped, renamed or retyped, and no data is deleted or rewritten
+in place. So the previous release runs unchanged against the new schema, and
+**a rollback is a code rollback alone** — no schema surgery, no data loss.
+Re-deploying the previous image is sufficient and safe.
+
+**Backups.** Still not verifiable from here: this container has no Railway
+credentials, so whether Postgres backups are enabled on the live project
+cannot be confirmed. Please check Railway → Postgres → Backups before
+deploying, and take a manual snapshot first. The migrations above are additive
+and reversible by code rollback, which is the mitigation available from this
+side — it is not a substitute for a backup.
+
+## 43. How this was verified
+
+- **`npm test`: 776 checks**, 211 of them new, covering the configuration
+  vocabulary for every goal type and unit, day outcomes, streaks (including
+  that a gap breaks a run, an open day does not, and a stored record is a
+  floor), weekly judging, the encouragement rules, pluralising a typed unit,
+  and history never being re-judged.
+- **73 authorization checks** and **123 HTTP checks** as described above.
+- **Browser runs, on a throwaway database.** Eight pacts created through the
+  guided flow — soda, energy drinks, social media, gaming, exercise, prayer,
+  reading and a custom two-chapters-a-day — each logged against, each read for
+  its own wording; going over a limit and correcting it by editing an entry;
+  renaming and re-targeting a pact and confirming its history held.
+- **Two accounts, end to end.** A "Both" invitation, signup through the link,
+  the new account's Community tab showing the person they support, all seven
+  presets, sending encouragement, the recipient acknowledging it with a heart,
+  sharing a pact and watching it appear on the supporter's side, and the
+  compact row on the supporter's own dashboard. No money, weight or private
+  figure appeared on the supporter's side at any point.
+- **`tsc --noEmit`, `next lint` and `next build`** all clean.
+
+## 44. Still outstanding
+
+Unchanged from part four, and still not fixable from inside this container: no
+Railway credentials, so the live deploy cannot be driven or verified from here;
+`APP_URL` is still `http://localhost:3000` in the example environment; backup
+availability on the live database cannot be confirmed; and WebKit is not
+installed here, so Safari's own engine remains untested — the iPhone-viewport
+runs above are Chromium.
+
+One deliberate limitation: milestone labels earned before this work keep their
+old wording, including "50 Avoided" on a pact now measured in minutes.
+Rewriting them would be rewriting history, and the figures behind them are
+unchanged.

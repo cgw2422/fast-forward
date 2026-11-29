@@ -375,6 +375,36 @@ export async function listPacts(userId: string, timezone: string) {
 }
 
 /**
+ * Keeps a day recorded before entries existed from being thrown away by the
+ * first entry added to it.
+ *
+ * Days used to be stored only as a total. If somebody with such a day taps
+ * "+1" today, recomputing the day from its entries alone would silently
+ * replace the total they already recorded. So the existing total becomes an
+ * entry of its own first, and nothing is lost.
+ */
+export async function carryForwardDayTotal(pact: Pact, day: Date) {
+  const [existing, entryCount] = await Promise.all([
+    prisma.pactDay.findUnique({
+      where: { pactId_date: { pactId: pact.id, date: day } },
+      select: { itemsConsumed: true, note: true },
+    }),
+    prisma.pactEntry.count({ where: { pactId: pact.id, date: day } }),
+  ]);
+
+  if (!existing || entryCount > 0 || existing.itemsConsumed <= 0) return null;
+
+  return prisma.pactEntry.create({
+    data: {
+      pactId: pact.id,
+      date: day,
+      amount: existing.itemsConsumed,
+      note: existing.note ?? 'Recorded before this was itemised',
+    },
+  });
+}
+
+/**
  * The words that identify someone's pacts: the pact name, the goblin's name
  * and the habit noun. Used to link a tiny-win habit to the right pact without
  * guessing from a hardcoded list of habits.
