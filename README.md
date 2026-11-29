@@ -2,8 +2,11 @@
 
 **Small choices. Kept promises. More life.**
 
-A mobile-first PWA for fasting, hydration, movement, habits and health discipline.
-Dark-mode first, built to be installed on a phone and used every day.
+A mobile-first PWA for health tracking and family accountability: food, fasting,
+hydration, movement, habits, vitals and photos, wrapped in a shared challenge
+that the people who care about you can follow. Built to be installed on a phone
+and used every day, with a real desktop layout and a light theme for when the
+phone's dark mode is not what you want.
 
 ---
 
@@ -23,8 +26,16 @@ Dark-mode first, built to be installed on a phone and used every day.
 | **Timeline** | Every logged event, chronologically, as a daily health journal. |
 | **Pack It Forward** | Rucking as a first-class movement type: per-session pack weight, its own weight history, Total Load, and the comparison between weight you lost and weight you now choose to carry. |
 | **Forward Focus** | Progress photos with three-level privacy, before/after slider, fade and side-by-side comparison, and filtering by angle, favorite or milestone. |
+| **Food** | A personal food library, saved meals and recipes with per-serving maths, meal slots, copy-yesterday, and a day view that frames the target neutrally. No external nutrition API, no subscription. |
+| **Challenges** | A dated challenge anyone can create, invite into and join, with its own calorie target that overrides the personal one. Day counts everywhere; no leaderboards. |
+| **Vitals** | Blood pressure with informational bands, sleep, blood glucose, ketones and tape measurements, each its own module you can switch off. |
+| **Check-in & journal** | Energy, hunger, sleep, mood, stress and well-being, plus wins, struggles and a free-text journal that is never shared or summarised anywhere. |
+| **Progress** | Consistency first — days logged, follow-through, check-ins — then the trends, over 7, 30 or 90 days. |
+| **Reports** | Weekly and end-of-challenge summaries, downloadable as Markdown or day-by-day CSV, shareable only if you tap share, and then only the participation lines. |
+| **Community** | Shared updates with reactions and comments, visible only to people you have a live relationship with. Not a social network: no public posts, no followers, no rankings. |
 | **Family View** | Read-only accounts for family, scoped per module, with their own dashboard and a Cheer Me On composer. |
-| **Reminders** | Web push with Nag Levels 1–5, four personalities, quiet hours, habit-stack triggers and an evening recap. |
+| **Administration** | Accounts, invitations, challenges and instance health — deliberately separate from data access. An administrator gains no visibility of anyone's health information. |
+| **Reminders** | Web push with Nag Levels 1–5, four personalities, quiet hours, habit-stack triggers, an evening recap, and per-category switches for food, weigh-in, check-in, weekly photo, weekly report and challenge milestones. |
 
 ---
 
@@ -33,19 +44,28 @@ Dark-mode first, built to be installed on a phone and used every day.
 Family members get their own login and a read-only view of exactly what you
 choose to share.
 
-**Roles**
+**Capabilities, not account types.** An account carries three independent
+booleans:
 
-| Role | Sees |
+| Capability | Means |
 |---|---|
-| `OWNER` | Everything. The only account that can write anything. |
-| `ADULT_VIEWER` | Shared modules, plus `ADULTS` and `FAMILY` photos. |
-| `FAMILY_VIEWER` | Shared modules, `FAMILY` photos only. |
+| `isParticipant` | Tracks their own health data. Can be granted later. |
+| `isAdmin` | Manages accounts, invitations and challenges. Grants no data access. |
+| `isActive` | Can sign in at all. Deactivating ends every session immediately. |
 
-**How read-only is enforced.** `User.accountType` is set at creation and never
-changes — an invited account is a `VIEWER` for life. `getContext()`, which every
-owner page and every health mutation already went through, requires an `OWNER`
-account. That single gate is why all twenty-odd mutation routes are safe rather
-than each repeating a check that one could later forget.
+They are independent on purpose. A supporter who decides to start tracking
+becomes a participant in place — same account, same relationships, nothing
+re-invited. An administrator is not thereby allowed to read anyone's weight.
+
+Four things stay separate and are checked separately: what an account *can* do,
+whether it administers the instance, which challenges it belongs to, and what
+each relationship shares.
+
+**How read-only is enforced.** `getContext()`, which every tracking page and
+every health mutation already went through, requires `isParticipant`. That
+single gate is why every mutation route is safe rather than each repeating a
+check that one could later forget. `requireAdmin()` is a separate gate, and it
+answers `404` rather than `403` so the admin surface does not announce itself.
 
 **Module permissions.** Each relationship carries a per-module grant (Pop Pact,
 Weight, Rucking, Photos, Timeline, and so on). Anything not granted is absent
@@ -64,8 +84,15 @@ Unauthorized requests get `404`, never `403`, so a restricted photo is
 indistinguishable from one that never existed — no thumbnail, no metadata, no
 filename, no placeholder, no count.
 
-**What a viewer can do:** send you an encouragement message. That is the entire
-write surface, and it only reaches an owner they are actually linked to.
+**What a supporter can do:** send encouragement, and react or comment on an
+update someone chose to share with them. That is the entire write surface, and
+it only ever reaches a participant they are actually linked to.
+
+**Invitations.** One system for everything — family view, challenges and
+administration. A code is hashed before storage, single-use, expires in 14
+days, and is shown exactly once at creation; acceptance grants precisely the
+modules the invitation names and nothing more. Losing a link means sending a
+new one, which is the point.
 
 ### Photo storage
 
@@ -176,19 +203,38 @@ These rules are covered by `tests/reminders.test.ts`.
 ## Tests
 
 ```bash
-npm run test        # reminder rules + authorization units
-npm run test:authz  # authorization units only (needs DATABASE_URL)
-BASE_URL=http://localhost:3000 npm run test:http   # authorization over HTTP
+npm run test           # reminders, food maths, progress maths, authorization units
+npm run test:authz     # authorization units only (needs DATABASE_URL)
+npm run test:http      # authorization over HTTP (see below)
 ```
 
+`npm run test` runs 83 checks with no server and no database writes.
+
+The HTTP suite needs a server on a **throwaway database**, because it creates
+its own accounts and the first one bootstraps as administrator — the same path
+a fresh install takes:
+
+```bash
+createdb ff_test
+DATABASE_URL=postgresql://localhost/ff_test RATE_LIMIT_DISABLED=1 npm start &
+BASE_URL=http://localhost:3000 npm run test:http
+```
+
+(`RATE_LIMIT_DISABLED=1` is honoured only when `DATABASE_URL` points at
+localhost, so it cannot weaken the deployed service.)
+
 Authorization is treated as a security requirement, not an optional extra. The
-suites prove that neither viewer role can start a fast, log water, electrolytes,
-weight, walks or rucks, touch habits, workouts, goals, reminders, settings or
-the Pop Pact; that a `FAMILY_VIEWER` cannot reach `ADULTS` or `OWNER_ONLY`
-photos even by guessing an id; that an `ADULT_VIEWER` cannot reach `OWNER_ONLY`;
-that viewers cannot alter photo visibility, delete photos, escalate their own
-role or module grants, or message anyone they aren't linked to; and that one
-owner cannot touch another owner's relationships, messages or photos.
+74 HTTP checks prove that a supporter cannot start a fast or log water, food,
+weight, walks, rucks, vitals, habits, workouts or check-ins; cannot change
+tracking preferences, notification settings or module toggles, though they can
+rename their own account; cannot export data, download a report or reorder a
+dashboard they do not have. They prove that a `FAMILY_VIEWER` cannot reach
+`ADULTS` or `OWNER_ONLY` photos even by guessing an id, that an `ADULT_VIEWER`
+cannot reach `OWNER_ONLY`, and that an **administrator inherits no access to
+either**. They prove that an outsider cannot react to, comment on or delete a
+community update, cannot change or even confirm the existence of someone else's
+challenge, and that one participant cannot touch another's relationships,
+messages or photos. Restricted resources answer `404`, never `403`.
 
 ### Running the scheduler externally instead
 
@@ -209,7 +255,7 @@ npm install
 cp .env.example .env      # fill in DATABASE_URL and SESSION_SECRET
 npm run genkeys >> .env   # optional, for push
 npm run db:push
-npm run db:seed
+npm run db:seed           # creates the first participant + administrator
 npm run dev
 ```
 
@@ -219,8 +265,9 @@ npm run dev
 |---|---|
 | `npm run dev` | Dev server |
 | `npm run build` | Generate the Prisma client and build |
-| `npm run start` | Sync schema, then start (Railway's start command) |
-| `npm run test` | Reminder-engine rules |
+| `npm run start` | Apply migrations, then start (Railway's start command) |
+| `npm run test` | Reminders, food maths, progress maths, authorization units |
+| `npm run test:http` | Authorization over HTTP, against a throwaway database |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run db:push` | Push the schema |
 | `npm run db:seed` | Seed an account + the Pop Pact |
@@ -235,3 +282,27 @@ you. It does not diagnose, prescribe, recommend electrolyte doses, or write
 refeeding plans — and it never encourages continuing a fast. Extended fasts
 surface a notice recommending medical supervision, and you can end any fast at
 any moment without the app treating it as a failure.
+
+Blood pressure readings get informational bands and a suggestion to talk to a
+clinician; they never name a condition or mention medication. Fast milestones
+stop at the target you set, so the app never celebrates an hour you did not
+choose. Achievements are earned by showing up — days logged, check-ins written
+— never by eating less, weighing less or fasting longer. Reports lead with
+consistency, and sharing one posts only how consistently you showed up, never
+your weight, calories or fasting times.
+
+There are no leaderboards. Three people in the same challenge see each other's
+day count and whatever each has chosen to share, and nothing ranks them.
+
+## Database migrations
+
+Production began life with `prisma db push` and had no migration history, so
+`prisma/migrations/0_baseline` describes that existing shape. On start,
+`scripts/start.js` detects a populated database without history, marks the
+baseline as applied, and then runs only the genuinely new migrations. A fresh
+database skips the detection and applies everything in order.
+
+Every migration in the upgrade is additive: no `DROP`, no `TRUNCATE`, no
+`DELETE`. Rolling back therefore means redeploying the previous commit — the
+added tables and columns are inert to older code. Verify your database backups
+before deploying; this repository cannot do that for you.

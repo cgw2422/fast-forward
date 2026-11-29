@@ -110,12 +110,21 @@ async function main() {
   const name = process.env.SEED_NAME ?? 'Friend';
   const timezone = process.env.SEED_TIMEZONE ?? 'America/Chicago';
 
+  // The seeded account is the instance's first participant and its
+  // administrator: somebody has to be able to invite everyone else.
   const user = await prisma.user.upsert({
     where: { email },
     update: { name, timezone },
-    create: { email, name, timezone, passwordHash: await bcrypt.hash(password, 12) },
+    create: {
+      email,
+      name,
+      timezone,
+      passwordHash: await bcrypt.hash(password, 12),
+      isParticipant: true,
+      isAdmin: true,
+    },
   });
-  console.log(`✔ user ${email}`);
+  console.log(`✔ user ${email} (participant, administrator)`);
 
   await prisma.userPreference.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id } });
   await prisma.notificationPreference.upsert({
@@ -126,9 +135,11 @@ async function main() {
 
   const modules = [
     'FASTING', 'WATER', 'ELECTROLYTES', 'WEIGHT', 'WALKING', 'STEPS', 'WORKOUTS',
-    'POP_PACT', 'HABITS', 'DAILY_CHECKIN',
+    'POP_PACT', 'HABITS', 'DAILY_CHECKIN', 'CALORIES',
   ] as const;
-  const optional = ['MEASUREMENTS', 'CALORIES', 'SLEEP', 'BLOOD_PRESSURE', 'BLOOD_GLUCOSE', 'KETONES'] as const;
+  const optional = [
+    'MEASUREMENTS', 'RUCKING', 'SLEEP', 'BLOOD_PRESSURE', 'BLOOD_GLUCOSE', 'KETONES',
+  ] as const;
 
   await prisma.moduleSetting.createMany({
     data: [
