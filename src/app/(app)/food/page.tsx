@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getParticipantContext } from '@/lib/context';
+import { getParticipantContext, moduleOn } from '@/lib/context';
 import { dayKey, formatDate, formatTime } from '@/lib/dates';
 import { getCalorieGoal, sumNutrition } from '@/lib/food';
 import { PageHeader } from '@/components/PageHeader';
@@ -48,6 +48,13 @@ export default async function FoodPage({
         backHref="/today"
       />
       <FoodDayView
+        macros={{
+          protein: moduleOn(ctx, 'PROTEIN'),
+          carbs: moduleOn(ctx, 'CARBS'),
+          fat: moduleOn(ctx, 'FAT'),
+          fiber: moduleOn(ctx, 'FIBER'),
+          sodium: moduleOn(ctx, 'SODIUM'),
+        }}
         date={dayString}
         isToday={dayString === todayString}
         goal={goal}

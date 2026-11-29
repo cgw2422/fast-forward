@@ -1,0 +1,1008 @@
+'use client';
+
+import { useMemo, useRef, useState } from 'react';
+import { ChoiceCard, Field, PrivacyNote, StepShell } from './chrome';
+import {
+  ACTIVITY_LEVELS,
+  assessFeasibility,
+  DEFAULT_WEEKLY_LOSS_KG,
+  MAX_WEEKLY_LOSS_KG,
+  suggestCalories,
+  suggestProtein,
+  suggestWaterMl,
+  type Caveat,
+  type Profile,
+} from '@/lib/energy';
+import {
+  GOALS,
+  GOAL_MODULE_HINTS,
+  SHARING_OPTIONS,
+  type OnboardingDraft,
+  type SharingKey,
+} from '@/lib/onboarding-types';
+import { kgToDisplay, displayToKg, weightLabel, mlToDisplay, displayToMl, volumeLabel } from '@/lib/units';
+import type { VolumeUnit, WeightUnit } from '@/lib/units';
+
+type StepProps = {
+  draft: OnboardingDraft;
+  patch: (changes: Partial<OnboardingDraft>) => void;
+  next: () => void;
+  back?: () => void;
+  skip?: () => void;
+  stepNumber: number;
+  totalSteps: number;
+  busy: boolean;
+};
+
+const LB_PER_KG = 2.2046226218;
+const CM_PER_INCH = 2.54;
+
+/* -------------------------------------------------------------- step 1 */
+
+export function StepWelcome({
+  firstName,
+  avatarUrl,
+  avatarSrc,
+  ...props
+}: StepProps & { firstName: string; avatarUrl: string | null; avatarSrc: string }) {
+  const { draft, patch, next, stepNumber, totalSteps, busy } = props;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<string | null>(avatarUrl);
+  const [uploading, setUploading] = useState(false);
+
+  async function upload(file: File) {
+    setUploading(true);
+    const body = new FormData();
+    body.append('file', file);
+    const response = await fetch('/api/avatar', { method: 'POST', body });
+    setUploading(false);
+    if (response.ok) setPreview(`${avatarSrc}?v=${Date.now()}`);
+  }
+
+  return (
+    <StepShell
+      title={`Welcome, ${firstName}.`}
+      intro={
+        <>
+          Fast Forward keeps track of the small daily things — what you eat, how you move, the
+          promises you keep — and lets the people who care about you cheer you on. Nothing is
+          shared unless you say so.
+          <br />
+          <br />
+          Five minutes now and the whole app fits you instead of the other way round.
+        </>
+      }
+      stepNumber={stepNumber}
+      totalSteps={totalSteps}
+      onNext={next}
+      busy={busy}
+      nextDisabled={!draft.role}
+    >
+      <div className="flex items-center gap-4">
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-dashed border-hairline/20 bg-surface text-2xl"
+          aria-label="Add a profile picture"
+        >
+          {preview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={preview} alt="" className="h-full w-full object-cover" />
+          ) : uploading ? (
+            '…'
+          ) : (
+            '📷'
+          )}
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-semibold text-cream">Profile picture</p>
+          <p className="mt-0.5 text-[12px] leading-snug text-slate">
+            Optional. Only people you are connected to can see it.
+          </p>
+        </div>
+      </div>
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void upload(file);
+          e.target.value = '';
+        }}
+      />
+
+      <Field label="What should we call you?">
+        <input
+          className="ff-input"
+          value={draft.displayName ?? ''}
+          onChange={(e) => patch({ displayName: e.target.value })}
+          placeholder={firstName}
+          autoComplete="nickname"
+        />
+      </Field>
+
+      <div>
+        <span className="ff-label mb-2 block">How will you use Fast Forward?</span>
+        <div className="space-y-2">
+          <ChoiceCard
+            selected={draft.role === 'PARTICIPANT'}
+            onClick={() => patch({ role: 'PARTICIPANT' })}
+            title="Track my own health"
+            hint="Food, movement, habits — the full app"
+            icon="🎯"
+          />
+          <ChoiceCard
+            selected={draft.role === 'BOTH'}
+            onClick={() => patch({ role: 'BOTH' })}
+            title="Track mine and support others"
+            hint="Everything, plus following the people you care about"
+            icon="🤝"
+          />
+          <ChoiceCard
+            selected={draft.role === 'SUPPORTER'}
+            onClick={() => patch({ role: 'SUPPORTER' })}
+            title="Just support someone else"
+            hint="No health tracking for you — we will skip all of that"
+            icon="💚"
+          />
+        </div>
+      </div>
+    </StepShell>
+  );
+}
+
+/* -------------------------------------------------------------- step 2 */
+
+export function StepAboutYou(props: StepProps) {
+  const { draft, patch, next, back, skip, stepNumber, totalSteps, busy } = props;
+  const unit: WeightUnit = draft.weightUnit ?? 'LB';
+  const imperial = unit === 'LB';
+
+  const [feet, inches] = useMemo(() => {
+    if (!draft.heightCm) return ['', ''];
+    const totalInches = draft.heightCm / CM_PER_INCH;
+    return [String(Math.floor(totalInches / 12)), String(Math.round(totalInches % 12))];
+  }, [draft.heightCm]);
+
+  function setHeightImperial(ft: string, inch: string) {
+    const f = Number(ft) || 0;
+    const i = Number(inch) || 0;
+    patch({ heightCm: f || i ? Math.round((f * 12 + i) * CM_PER_INCH * 10) / 10 : null });
+  }
+
+  return (
+    <StepShell
+      title="A little about you"
+      intro="This is only used to estimate how much energy your body uses. Skip anything you would rather not share — the app still works, it just will not guess a calorie target for you."
+      stepNumber={stepNumber}
+      totalSteps={totalSteps}
+      onNext={next}
+      onBack={back}
+      onSkip={skip}
+      busy={busy}
+    >
+      <div>
+        <span className="ff-label mb-2 block">Units</span>
+        <div className="grid grid-cols-2 gap-2">
+          <ChoiceCard
+            selected={imperial}
+            onClick={() => patch({ weightUnit: 'LB', volumeUnit: 'OZ', distanceUnit: 'MI' })}
+            title="Pounds & miles"
+          />
+          <ChoiceCard
+            selected={!imperial}
+            onClick={() => patch({ weightUnit: 'KG', volumeUnit: 'ML', distanceUnit: 'KM' })}
+            title="Kilos & km"
+          />
+        </div>
+      </div>
+
+      <Field label="Year you were born" hint="Used for the energy estimate, nothing else.">
+        <input
+          className="ff-input"
+          type="number"
+          inputMode="numeric"
+          placeholder="1986"
+          value={draft.birthYear ?? ''}
+          onChange={(e) => patch({ birthYear: e.target.value ? Number(e.target.value) : null })}
+        />
+      </Field>
+
+      {imperial ? (
+        <Field label="Height">
+          <div className="flex gap-2">
+            <input
+              className="ff-input"
+              type="number"
+              inputMode="numeric"
+              placeholder="5"
+              aria-label="Feet"
+              value={feet}
+              onChange={(e) => setHeightImperial(e.target.value, inches)}
+            />
+            <input
+              className="ff-input"
+              type="number"
+              inputMode="numeric"
+              placeholder="10"
+              aria-label="Inches"
+              value={inches}
+              onChange={(e) => setHeightImperial(feet, e.target.value)}
+            />
+          </div>
+        </Field>
+      ) : (
+        <Field label="Height (cm)">
+          <input
+            className="ff-input"
+            type="number"
+            inputMode="decimal"
+            placeholder="178"
+            value={draft.heightCm ?? ''}
+            onChange={(e) => patch({ heightCm: e.target.value ? Number(e.target.value) : null })}
+          />
+        </Field>
+      )}
+
+      <Field label={`Current weight (${weightLabel(unit)})`}>
+        <input
+          className="ff-input"
+          type="number"
+          inputMode="decimal"
+          step="any"
+          placeholder={imperial ? '220' : '100'}
+          value={draft.weightKg ? Number(kgToDisplay(draft.weightKg, unit).toFixed(1)) : ''}
+          onChange={(e) =>
+            patch({
+              weightKg: e.target.value ? displayToKg(Number(e.target.value), unit) : null,
+              startWeightKg: e.target.value ? displayToKg(Number(e.target.value), unit) : null,
+            })
+          }
+        />
+      </Field>
+
+      <div>
+        <span className="ff-label mb-1.5 block">Sex used for the calculation</span>
+        <p className="mb-2 text-[12px] leading-snug text-slate">
+          The equation that estimates energy needs was built with this term. It is not a question
+          about who you are, and you can skip it — we will just not show an estimate.
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          <ChoiceCard selected={draft.metabolicSex === 'FEMALE'} onClick={() => patch({ metabolicSex: 'FEMALE' })} title="Female" />
+          <ChoiceCard selected={draft.metabolicSex === 'MALE'} onClick={() => patch({ metabolicSex: 'MALE' })} title="Male" />
+          <ChoiceCard selected={draft.metabolicSex === null} onClick={() => patch({ metabolicSex: null })} title="Skip" />
+        </div>
+      </div>
+
+      <div>
+        <span className="ff-label mb-2 block">Typical daily activity</span>
+        <div className="space-y-2">
+          {ACTIVITY_LEVELS.map((level) => (
+            <ChoiceCard
+              key={level.value}
+              selected={(draft.activityLevel ?? 'LIGHTLY_ACTIVE') === level.value}
+              onClick={() => patch({ activityLevel: level.value })}
+              title={level.label}
+              hint={level.hint}
+            />
+          ))}
+        </div>
+      </div>
+
+      <PrivacyNote>
+        All of this is private to your account. Nobody you share with sees your age, height or the
+        sex used for the calculation — not even an administrator.
+      </PrivacyNote>
+    </StepShell>
+  );
+}
+
+/* -------------------------------------------------------------- step 3 */
+
+export function StepGoals(props: StepProps & { challengeDays: number | null }) {
+  const { draft, patch, next, back, stepNumber, totalSteps, busy, challengeDays } = props;
+  const unit: WeightUnit = draft.weightUnit ?? 'LB';
+  const goals = draft.goals ?? [];
+  const wantsLoss = goals.includes('LOSE_WEIGHT');
+
+  function toggleGoal(value: string) {
+    const nextGoals = goals.includes(value) ? goals.filter((g) => g !== value) : [...goals, value];
+    // Pre-tick the modules each goal obviously needs; they are still free to
+    // change every one of them on the tracking step.
+    const hinted = new Set(draft.modules ?? []);
+    for (const hint of GOAL_MODULE_HINTS[value] ?? []) {
+      if (!goals.includes(value)) hinted.add(hint);
+    }
+    patch({ goals: nextGoals, modules: Array.from(hinted) });
+  }
+
+  const weekly = draft.weeklyWeightDeltaKg ?? DEFAULT_WEEKLY_LOSS_KG;
+  const feasibility = assessFeasibility(
+    draft.weightKg ?? null,
+    draft.goalWeightKg ?? null,
+    weekly,
+    draft.goalTargetDate ? new Date(`${draft.goalTargetDate}T00:00:00.000Z`) : null
+  );
+
+  const RATES = [
+    { kg: 0.23, label: 'Gentle', detail: '~0.5 lb a week' },
+    { kg: 0.45, label: 'Steady', detail: '~1 lb a week' },
+    { kg: MAX_WEEKLY_LOSS_KG, label: 'Faster', detail: '~2 lb a week' },
+  ];
+
+  return (
+    <StepShell
+      title="What are you hoping for?"
+      intro="Pick as many as you like. These shape what the app suggests — they are never shown as a score."
+      stepNumber={stepNumber}
+      totalSteps={totalSteps}
+      onNext={next}
+      onBack={back}
+      busy={busy}
+    >
+      <div className="space-y-2">
+        {GOALS.map((goal) => (
+          <ChoiceCard
+            key={goal.value}
+            selected={goals.includes(goal.value)}
+            onClick={() => toggleGoal(goal.value)}
+            title={goal.label}
+            icon={goal.icon}
+          />
+        ))}
+      </div>
+
+      {wantsLoss ? (
+        <div className="space-y-4 rounded-2xl border border-hairline/[0.08] bg-surface p-4">
+          <p className="text-[13px] font-bold text-cream">About that weight goal</p>
+
+          <Field label={`Starting weight (${weightLabel(unit)})`}>
+            <input
+              className="ff-input"
+              type="number"
+              inputMode="decimal"
+              step="any"
+              value={draft.startWeightKg ? Number(kgToDisplay(draft.startWeightKg, unit).toFixed(1)) : ''}
+              onChange={(e) =>
+                patch({ startWeightKg: e.target.value ? displayToKg(Number(e.target.value), unit) : null })
+              }
+            />
+          </Field>
+
+          <Field
+            label={`Goal weight (${weightLabel(unit)})`}
+            hint="Optional. Leave it blank if you would rather just build the habits."
+          >
+            <input
+              className="ff-input"
+              type="number"
+              inputMode="decimal"
+              step="any"
+              value={draft.goalWeightKg ? Number(kgToDisplay(draft.goalWeightKg, unit).toFixed(1)) : ''}
+              onChange={(e) =>
+                patch({ goalWeightKg: e.target.value ? displayToKg(Number(e.target.value), unit) : null })
+              }
+            />
+          </Field>
+
+          {draft.startWeightKg && draft.goalWeightKg && draft.startWeightKg > draft.goalWeightKg ? (
+            <p className="text-[12px] text-slate">
+              That is{' '}
+              <span className="font-bold text-cream">
+                {(kgToDisplay(draft.startWeightKg - draft.goalWeightKg, unit)).toFixed(1)}{' '}
+                {weightLabel(unit)}
+              </span>{' '}
+              in total.
+            </p>
+          ) : null}
+
+          <Field label="Target date" hint="Optional. We will tell you honestly if it is too soon.">
+            <input
+              className="ff-input"
+              type="date"
+              value={draft.goalTargetDate ?? ''}
+              onChange={(e) => patch({ goalTargetDate: e.target.value || null })}
+            />
+          </Field>
+
+          <div>
+            <span className="ff-label mb-2 block">Pace</span>
+            <div className="space-y-2">
+              {RATES.map((rate) => (
+                <ChoiceCard
+                  key={rate.kg}
+                  selected={Math.abs(weekly - rate.kg) < 0.01}
+                  onClick={() => patch({ weeklyWeightDeltaKg: rate.kg })}
+                  title={rate.label}
+                  hint={rate.detail}
+                />
+              ))}
+            </div>
+          </div>
+
+          {feasibility.message ? (
+            <p className="rounded-xl border border-electric/30 bg-electric/[0.08] p-3 text-[12px] leading-relaxed text-cream/90">
+              {feasibility.message}
+            </p>
+          ) : null}
+
+          {challengeDays ? (
+            <PrivacyNote>
+              The challenge you are in runs {challengeDays} days. That is a separate thing from this
+              goal — the challenge is about showing up every day, and your weight goal can take as
+              long as it takes.
+            </PrivacyNote>
+          ) : null}
+        </div>
+      ) : null}
+    </StepShell>
+  );
+}
+
+/* -------------------------------------------------------------- step 4 */
+
+export function StepCalories(props: StepProps) {
+  const { draft, patch, next, back, stepNumber, totalSteps, busy } = props;
+  const [customValue, setCustomValue] = useState(String(draft.calorieGoal ?? 1600));
+
+  const profile: Profile = {
+    birthYear: draft.birthYear ?? null,
+    heightCm: draft.heightCm ?? null,
+    weightKg: draft.weightKg ?? null,
+    metabolicSex: draft.metabolicSex ?? null,
+    activityLevel: draft.activityLevel ?? 'LIGHTLY_ACTIVE',
+  };
+
+  const caveats: Caveat[] = [];
+  if (draft.isMinor) caveats.push('MINOR');
+  if (draft.isPregnantOrNursing) caveats.push('PREGNANT_OR_NURSING');
+
+  const wantsLoss = (draft.goals ?? []).includes('LOSE_WEIGHT');
+  const estimate = suggestCalories(
+    profile,
+    wantsLoss ? { desiredWeeklyLossKg: draft.weeklyWeightDeltaKg ?? DEFAULT_WEEKLY_LOSS_KG } : null,
+    caveats
+  );
+
+  const unit: WeightUnit = draft.weightUnit ?? 'LB';
+  const weeklyDisplay =
+    estimate.impliedWeeklyKg === null
+      ? null
+      : Math.abs(kgToDisplay(estimate.impliedWeeklyKg, unit)).toFixed(1);
+
+  return (
+    <StepShell
+      title="Your calorie target"
+      intro="An estimate, not a prescription. You can take it, change it, or skip calories entirely."
+      stepNumber={stepNumber}
+      totalSteps={totalSteps}
+      onNext={next}
+      onBack={back}
+      busy={busy}
+      nextDisabled={!draft.calorieChoice}
+    >
+      <div className="space-y-2">
+        <label className="flex items-start gap-3 rounded-2xl border border-hairline/[0.08] bg-surface p-3.5">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-5 w-5 accent-lime"
+            checked={draft.isMinor ?? false}
+            onChange={(e) => patch({ isMinor: e.target.checked })}
+          />
+          <span className="text-[13px] leading-snug text-cream">I am under 18</span>
+        </label>
+        <label className="flex items-start gap-3 rounded-2xl border border-hairline/[0.08] bg-surface p-3.5">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-5 w-5 accent-lime"
+            checked={draft.isPregnantOrNursing ?? false}
+            onChange={(e) => patch({ isPregnantOrNursing: e.target.checked })}
+          />
+          <span className="text-[13px] leading-snug text-cream">I am pregnant or breastfeeding</span>
+        </label>
+      </div>
+
+      {estimate.suggested !== null ? (
+        <div className="rounded-2xl border border-lime/25 bg-lime/[0.06] p-4">
+          <div className="ff-label text-lime">Suggested daily target</div>
+          <div className="mt-1 text-4xl font-extrabold tracking-tight text-cream">
+            {estimate.suggested}
+            <span className="ml-1.5 text-base font-bold text-slate">cal</span>
+          </div>
+          {weeklyDisplay && estimate.impliedWeeklyKg && estimate.impliedWeeklyKg > 0.01 ? (
+            <p className="mt-1 text-[13px] text-cream/85">
+              About {weeklyDisplay} {weightLabel(unit)} a week, if everything else holds steady.
+            </p>
+          ) : null}
+
+          <dl className="mt-4 space-y-1.5 border-t border-lime/15 pt-3 text-[12px]">
+            <div className="flex justify-between">
+              <dt className="text-slate">At rest, your body uses</dt>
+              <dd className="font-bold tabular-nums text-cream">{estimate.bmr} cal</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-slate">With your activity, about</dt>
+              <dd className="font-bold tabular-nums text-cream">{estimate.maintenance} cal</dd>
+            </div>
+          </dl>
+
+          <details className="mt-3">
+            <summary className="cursor-pointer text-[12px] font-bold text-lime">
+              How this was worked out
+            </summary>
+            <p className="mt-2 text-[12px] leading-relaxed text-cream/80">
+              Your resting energy comes from the Mifflin-St Jeor equation, using your age, height,
+              weight and the sex you chose for the calculation. That is multiplied by a factor for
+              your activity level to estimate what you burn in a day. Any deficit is taken from
+              there.
+            </p>
+          </details>
+        </div>
+      ) : null}
+
+      {estimate.notes.length > 0 ? (
+        <div className="space-y-2">
+          {estimate.notes.map((note) => (
+            <p
+              key={note}
+              className={`rounded-xl border p-3 text-[12px] leading-relaxed ${
+                estimate.adjusted || estimate.suggested === null
+                  ? 'border-electric/30 bg-electric/[0.08] text-cream/90'
+                  : 'border-hairline/[0.08] bg-surface/60 text-slate'
+              }`}
+            >
+              {note}
+            </p>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="space-y-2">
+        {estimate.suggested !== null ? (
+          <ChoiceCard
+            selected={draft.calorieChoice === 'RECOMMENDED'}
+            onClick={() => patch({ calorieChoice: 'RECOMMENDED', calorieGoal: estimate.suggested })}
+            title={`Use ${estimate.suggested} calories`}
+            hint="The suggestion above"
+            icon="✅"
+          />
+        ) : null}
+
+        <ChoiceCard
+          selected={draft.calorieChoice === 'CUSTOM'}
+          onClick={() => patch({ calorieChoice: 'CUSTOM', calorieGoal: Number(customValue) || 1600 })}
+          title="I have my own number"
+          hint="For example, the 1,600 the challenge suggests"
+          icon="✏️"
+        />
+        {draft.calorieChoice === 'CUSTOM' ? (
+          <input
+            className="ff-input"
+            type="number"
+            inputMode="numeric"
+            aria-label="Your calorie goal"
+            value={customValue}
+            onChange={(e) => {
+              setCustomValue(e.target.value);
+              const value = Number(e.target.value);
+              if (value >= 1000 && value <= 10000) patch({ calorieGoal: value });
+            }}
+          />
+        ) : null}
+
+        <ChoiceCard
+          selected={draft.calorieChoice === 'CLINICIAN'}
+          onClick={() => patch({ calorieChoice: 'CLINICIAN', calorieGoal: Number(customValue) || 1600 })}
+          title="My doctor or dietitian gave me one"
+          hint="We will never change it on our own"
+          icon="🩺"
+        />
+        {draft.calorieChoice === 'CLINICIAN' ? (
+          <input
+            className="ff-input"
+            type="number"
+            inputMode="numeric"
+            aria-label="Target from your healthcare professional"
+            value={customValue}
+            onChange={(e) => {
+              setCustomValue(e.target.value);
+              const value = Number(e.target.value);
+              if (value >= 1000 && value <= 10000) patch({ calorieGoal: value });
+            }}
+          />
+        ) : null}
+
+        <ChoiceCard
+          selected={draft.calorieChoice === 'SKIP'}
+          onClick={() => patch({ calorieChoice: 'SKIP' })}
+          title="Skip calorie tracking"
+          hint="Plenty of people do better without it"
+          icon="🙅"
+        />
+      </div>
+
+      <PrivacyNote>
+        Your target stays where you put it. If your weight changes, the app will offer to
+        recalculate and wait for you to say yes — it never quietly lowers it.
+      </PrivacyNote>
+    </StepShell>
+  );
+}
+
+/* -------------------------------------------------------------- step 5 */
+
+export function StepModules(
+  props: StepProps & { catalogue: { module: string; label: string; group: string; hint?: string }[] }
+) {
+  const { draft, patch, next, back, stepNumber, totalSteps, busy, catalogue } = props;
+  const selected = new Set(draft.modules ?? []);
+  const groups = Array.from(new Set(catalogue.map((m) => m.group)));
+
+  function toggle(key: string) {
+    const nextSet = new Set(selected);
+    if (nextSet.has(key)) nextSet.delete(key);
+    else nextSet.add(key);
+    patch({ modules: Array.from(nextSet) });
+  }
+
+  return (
+    <StepShell
+      title="What do you want to track?"
+      intro="Everything here is optional. Whatever you switch off disappears from your dashboard, your quick-log buttons, your reminders and your reports — you can change any of it later."
+      stepNumber={stepNumber}
+      totalSteps={totalSteps}
+      onNext={next}
+      onBack={back}
+      busy={busy}
+    >
+      {groups.map((group) => (
+        <section key={group}>
+          <h2 className="ff-label mb-2 mt-2">{group}</h2>
+          <div className="space-y-2">
+            {catalogue
+              .filter((m) => m.group === group)
+              .map((m) => (
+                <ChoiceCard
+                  key={m.module}
+                  selected={selected.has(m.module)}
+                  onClick={() => toggle(m.module)}
+                  title={m.label}
+                  hint={m.hint}
+                />
+              ))}
+          </div>
+        </section>
+      ))}
+
+      <PrivacyNote>
+        Switching something off never deletes what you already logged. Turn it back on and your
+        history is exactly where you left it.
+      </PrivacyNote>
+    </StepShell>
+  );
+}
+
+/* -------------------------------------------------------------- step 6 */
+
+export function StepDailyGoals(props: StepProps) {
+  const { draft, patch, next, back, stepNumber, totalSteps, busy } = props;
+  const selected = new Set(draft.modules ?? []);
+  const unit: WeightUnit = draft.weightUnit ?? 'LB';
+  const volumeUnit: VolumeUnit = draft.volumeUnit ?? 'OZ';
+  const [habitText, setHabitText] = useState((draft.habits ?? []).join('\n'));
+
+  const suggestedProtein = suggestProtein(draft.weightKg ?? null);
+  const suggestedWater = suggestWaterMl(draft.weightKg ?? null);
+
+  const anything =
+    selected.has('CALORIES') ||
+    selected.has('PROTEIN') ||
+    selected.has('WATER') ||
+    selected.has('STEPS') ||
+    selected.has('WALKING') ||
+    selected.has('WORKOUTS') ||
+    selected.has('SLEEP') ||
+    selected.has('PHOTOS') ||
+    selected.has('WEIGHT') ||
+    selected.has('HABITS');
+
+  return (
+    <StepShell
+      title="Your daily targets"
+      intro={
+        anything
+          ? 'Starting points, not promises. Change any of them whenever you like.'
+          : 'You switched off everything that has a daily target, so there is nothing to set here.'
+      }
+      stepNumber={stepNumber}
+      totalSteps={totalSteps}
+      onNext={next}
+      onBack={back}
+      busy={busy}
+    >
+      {selected.has('CALORIES') && draft.calorieChoice !== 'SKIP' ? (
+        <Field label="Daily calories">
+          <input
+            className="ff-input"
+            type="number"
+            inputMode="numeric"
+            value={draft.calorieGoal ?? ''}
+            onChange={(e) => patch({ calorieGoal: e.target.value ? Number(e.target.value) : null })}
+          />
+        </Field>
+      ) : null}
+
+      {selected.has('PROTEIN') ? (
+        <Field
+          label="Daily protein (g)"
+          hint={suggestedProtein ? `Around ${suggestedProtein} g suits your weight.` : undefined}
+        >
+          <input
+            className="ff-input"
+            type="number"
+            inputMode="numeric"
+            placeholder={suggestedProtein ? String(suggestedProtein) : '120'}
+            value={draft.proteinGoal ?? ''}
+            onChange={(e) => patch({ proteinGoal: e.target.value ? Number(e.target.value) : null })}
+          />
+        </Field>
+      ) : null}
+
+      {selected.has('WATER') ? (
+        <Field label={`Daily water (${volumeLabel(volumeUnit)})`}>
+          <input
+            className="ff-input"
+            type="number"
+            inputMode="numeric"
+            placeholder={String(Math.round(mlToDisplay(suggestedWater, volumeUnit)))}
+            value={draft.waterMl ? Math.round(mlToDisplay(draft.waterMl, volumeUnit)) : ''}
+            onChange={(e) =>
+              patch({ waterMl: e.target.value ? displayToMl(Number(e.target.value), volumeUnit) : null })
+            }
+          />
+        </Field>
+      ) : null}
+
+      {selected.has('STEPS') ? (
+        <Field label="Daily steps">
+          <input
+            className="ff-input"
+            type="number"
+            inputMode="numeric"
+            placeholder="7000"
+            value={draft.stepGoal ?? ''}
+            onChange={(e) => patch({ stepGoal: e.target.value ? Number(e.target.value) : null })}
+          />
+        </Field>
+      ) : null}
+
+      {selected.has('WALKING') ? (
+        <Field label="Minutes walking a day">
+          <input
+            className="ff-input"
+            type="number"
+            inputMode="numeric"
+            placeholder="30"
+            value={draft.walkMinutes ?? ''}
+            onChange={(e) => patch({ walkMinutes: e.target.value ? Number(e.target.value) : null })}
+          />
+        </Field>
+      ) : null}
+
+      {selected.has('WORKOUTS') ? (
+        <Field label="Workouts a week">
+          <input
+            className="ff-input"
+            type="number"
+            inputMode="numeric"
+            placeholder="3"
+            value={draft.weeklyWorkoutGoal ?? ''}
+            onChange={(e) =>
+              patch({ weeklyWorkoutGoal: e.target.value ? Number(e.target.value) : null })
+            }
+          />
+        </Field>
+      ) : null}
+
+      {selected.has('SLEEP') ? (
+        <Field label="Hours of sleep">
+          <input
+            className="ff-input"
+            type="number"
+            inputMode="decimal"
+            step="0.5"
+            placeholder="8"
+            value={draft.sleepMinutes ? draft.sleepMinutes / 60 : ''}
+            onChange={(e) =>
+              patch({ sleepMinutes: e.target.value ? Math.round(Number(e.target.value) * 60) : null })
+            }
+          />
+        </Field>
+      ) : null}
+
+      {selected.has('PHOTOS') ? (
+        <div>
+          <span className="ff-label mb-2 block">Progress photo reminders</span>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { days: 7, label: 'Weekly' },
+              { days: 30, label: 'Monthly' },
+              { days: 0, label: 'Never' },
+            ].map((option) => (
+              <ChoiceCard
+                key={option.days}
+                selected={(draft.photoIntervalDays ?? 7) === option.days}
+                onClick={() => patch({ photoIntervalDays: option.days })}
+                title={option.label}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {selected.has('WEIGHT') ? (
+        <div>
+          <span className="ff-label mb-2 block">How often will you weigh in?</span>
+          <div className="space-y-2">
+            {(
+              [
+                ['DAILY', 'Every day', 'The trend line smooths out the noise'],
+                ['WEEKLY', 'Once a week', 'Less noise, fewer reminders'],
+                ['OCCASIONALLY', 'Now and then', 'No reminders at all'],
+                ['NEVER', 'I would rather not', 'Keeps the scale out of it'],
+              ] as const
+            ).map(([value, label, hint]) => (
+              <ChoiceCard
+                key={value}
+                selected={(draft.weighInFrequency ?? 'DAILY') === value}
+                onClick={() => patch({ weighInFrequency: value })}
+                title={label}
+                hint={hint}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {selected.has('HABITS') ? (
+        <Field
+          label="Daily habits"
+          hint="One per line. Small and specific beats ambitious — “walk after dinner” works."
+        >
+          <textarea
+            className="ff-input min-h-[6rem] resize-none"
+            value={habitText}
+            onChange={(e) => {
+              setHabitText(e.target.value);
+              patch({ habits: e.target.value.split('\n').map((h) => h.trim()).filter(Boolean) });
+            }}
+            placeholder={'Walk after dinner\nDrink water before coffee'}
+          />
+        </Field>
+      ) : null}
+
+      {selected.has('WEIGHT') && draft.goalWeightKg ? (
+        <PrivacyNote>
+          Your goal of {kgToDisplay(draft.goalWeightKg, unit).toFixed(1)} {weightLabel(unit)} is
+          saved separately from any challenge, and nothing here changes it.
+        </PrivacyNote>
+      ) : null}
+    </StepShell>
+  );
+}
+
+/* -------------------------------------------------------------- step 7 */
+
+export function StepSharing(
+  props: StepProps & { hasChallenge: boolean; isSupporter: boolean }
+) {
+  const { draft, patch, next, back, stepNumber, totalSteps, busy, hasChallenge, isSupporter } = props;
+  const sharing = new Set<SharingKey>(draft.sharing ?? []);
+
+  function toggle(key: SharingKey) {
+    const nextSet = new Set(sharing);
+    if (nextSet.has(key)) nextSet.delete(key);
+    else nextSet.add(key);
+    patch({ sharing: Array.from(nextSet) });
+  }
+
+  return (
+    <StepShell
+      title={isSupporter ? 'Reminders' : 'Sharing and reminders'}
+      intro={
+        isSupporter
+          ? 'Choose when Fast Forward is allowed to nudge you.'
+          : 'Everything starts private. Switch on only what you actually want your people to see.'
+      }
+      stepNumber={stepNumber}
+      totalSteps={totalSteps}
+      onNext={next}
+      onBack={back}
+      busy={busy}
+      nextLabel="Review"
+    >
+      {!isSupporter ? (
+        <>
+          <div>
+            <span className="ff-label mb-2 block">What can your people see?</span>
+            <div className="space-y-2">
+              {SHARING_OPTIONS.map((option) => (
+                <ChoiceCard
+                  key={option.value}
+                  selected={sharing.has(option.value)}
+                  onClick={() => toggle(option.value)}
+                  title={option.label}
+                  hint={option.hint}
+                />
+              ))}
+            </div>
+          </div>
+
+          <PrivacyNote>
+            Nothing above is on by default, and nothing applies to someone you have not connected
+            with. You can change any of it later, per person, in Settings. Progress photos always
+            keep their own per-photo setting on top of this.
+          </PrivacyNote>
+
+          {!hasChallenge ? (
+            <PrivacyNote>
+              Not in a challenge? That is fine — personal tracking works on its own. If someone
+              sends you a challenge invitation it will be waiting under Profile → Invitations.
+            </PrivacyNote>
+          ) : null}
+        </>
+      ) : null}
+
+      <div>
+        <span className="ff-label mb-2 block">Reminders</span>
+        <div className="space-y-2">
+          <ChoiceCard
+            selected={draft.remindersEnabled !== false}
+            onClick={() => patch({ remindersEnabled: true })}
+            title="Yes, nudge me"
+            hint="Only for the things you track, and never during quiet hours"
+          />
+          <ChoiceCard
+            selected={draft.remindersEnabled === false}
+            onClick={() => patch({ remindersEnabled: false })}
+            title="No reminders"
+            hint="You can switch them on any time"
+          />
+        </div>
+      </div>
+
+      {draft.remindersEnabled !== false ? (
+        <>
+          <Field label="Best time for a daily nudge">
+            <input
+              className="ff-input"
+              type="time"
+              value={draft.reminderTime ?? '20:00'}
+              onChange={(e) => patch({ reminderTime: e.target.value })}
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Quiet from">
+              <input
+                className="ff-input"
+                type="time"
+                value={draft.quietStart ?? '21:30'}
+                onChange={(e) => patch({ quietStart: e.target.value })}
+              />
+            </Field>
+            <Field label="Until">
+              <input
+                className="ff-input"
+                type="time"
+                value={draft.quietEnd ?? '07:00'}
+                onChange={(e) => patch({ quietEnd: e.target.value })}
+              />
+            </Field>
+          </div>
+        </>
+      ) : null}
+    </StepShell>
+  );
+}

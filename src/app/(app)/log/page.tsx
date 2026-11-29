@@ -30,8 +30,8 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
     title: 'Body',
     entries: [
       { href: '/weight', label: 'Weight', hint: 'Weigh-in and trend', icon: '⚖️', module: 'WEIGHT' },
-      { href: '/vitals', label: 'Vitals & more', hint: 'BP, sleep, glucose, ketones, tape', icon: '🩺' },
-      { href: '/forward-focus', label: 'Progress photos', hint: 'Forward Focus', icon: '📸' },
+      { href: '/vitals', label: 'Vitals & more', hint: 'BP, heart rate, sleep, glucose, ketones', icon: '🩺' },
+      { href: '/forward-focus', label: 'Progress photos', hint: 'Forward Focus', icon: '📸', module: 'PHOTOS' },
     ],
   },
   {
@@ -56,9 +56,18 @@ export default async function LogPage() {
   const membership = await getActiveChallenge(ctx.user.id);
   const progress = membership ? challengeProgress(membership.challenge, ctx.timezone) : null;
 
+  // Vitals is a doorway to five separate modules, so it is only worth showing
+  // when at least one of them is switched on.
+  const anyVitals = (
+    ['BLOOD_PRESSURE', 'RESTING_HEART_RATE', 'SLEEP', 'BLOOD_GLUCOSE', 'KETONES', 'MEASUREMENTS'] as const
+  ).some((m) => ctx.modules.has(m));
+
   const groups = GROUPS.map((group) => ({
     ...group,
-    entries: group.entries.filter((e) => !e.module || ctx.modules.has(e.module)),
+    entries: group.entries.filter((entry) => {
+      if (entry.href === '/vitals') return anyVitals;
+      return !entry.module || ctx.modules.has(entry.module);
+    }),
   })).filter((group) => group.entries.length > 0);
 
   return (

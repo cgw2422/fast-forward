@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth';
+import { ONBOARDING_VERSION } from '@/lib/onboarding-types';
 import { AppNav } from '@/components/AppNav';
 
 export const dynamic = 'force-dynamic';
@@ -7,6 +8,13 @@ export const dynamic = 'force-dynamic';
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();
   if (!user) redirect('/login');
+
+  // Anyone who has not been through this version of setup goes through it
+  // first — including accounts that existed before it was written, whose
+  // answers are prefilled from what they already have.
+  if (user.onboardingCompletedAt === null || user.onboardingVersion < ONBOARDING_VERSION) {
+    redirect('/welcome');
+  }
 
   return (
     <div className="min-h-[100dvh] bg-midnight">

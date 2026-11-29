@@ -52,6 +52,14 @@ export function classifyBloodPressure(systolic: number, diastolic: number): BPBa
   return { key: 'normal', label: 'Normal', tone: 'mint', advice: null };
 }
 
+/**
+ * Resting heart rate is stored as a measurement so it inherits the existing
+ * history and charting, but it has its own module and its own screen — it is
+ * a health reading, not a tape measure.
+ */
+export const RESTING_HR_NAME = 'Resting heart rate';
+export const RESTING_HR_UNIT = 'bpm';
+
 export const MEASUREMENT_PRESETS = [
   'Waist',
   'Chest',

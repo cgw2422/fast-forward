@@ -18,6 +18,7 @@ import { streakDays, earnedMilestones } from './poppact';
 import { unlockAchievement } from './achievements';
 import { evaluateWaterReminder } from './water-logic';
 import { challengeProgress } from './challenge';
+import { preferredName } from './names';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -114,7 +115,7 @@ export async function runReminderTick(now = new Date()): Promise<TickResult> {
     const quiet = inQuietHours(now, tz, pref.quietStart, pref.quietEnd);
     const level = Math.min(5, Math.max(1, pref.nagLevel)) as NagLevel;
     const personality = pref.personality as Personality;
-    const firstName = user.name.split(' ')[0];
+    const firstName = preferredName(user);
 
     /* ---------------------------------------------------------- water */
     if (pref.waterEnabled && !quiet) {
@@ -379,7 +380,13 @@ export async function runReminderTick(now = new Date()): Promise<TickResult> {
     }
 
     /* -------------------------------------------------------- weigh-in */
-    if (pref.weighInEnabled && !quiet && timeHasPassed(now, tz, pref.weighInTime)) {
+    // Honour the cadence chosen in setup: a weekly weigher should not be
+    // asked every morning, and someone who said never is never asked.
+    const weighInDue =
+      settings.weighInFrequency === 'DAILY' ||
+      (settings.weighInFrequency === 'WEEKLY' && weekdayIndex(now, tz) === 1);
+
+    if (pref.weighInEnabled && weighInDue && !quiet && timeHasPassed(now, tz, pref.weighInTime)) {
       const { start, end } = dayRange(now, tz);
       const weighed = await prisma.weightEntry.count({
         where: { userId: user.id, loggedAt: { gte: start, lt: end } },
@@ -401,8 +408,15 @@ export async function runReminderTick(now = new Date()): Promise<TickResult> {
 
     /* --------------------------------------------------- progress photo */
     // Weekly, on the same weekday the person started, so it never becomes daily.
-    if (pref.photoReminderEnabled && !quiet && weekdayIndex(now, tz) === 0 && nowMinutes >= 10 * 60) {
-      const since = new Date(now.getTime() - 6 * 86_400_000);
+    const photoInterval = settings.photoIntervalDays;
+    if (
+      pref.photoReminderEnabled &&
+      photoInterval > 0 &&
+      !quiet &&
+      weekdayIndex(now, tz) === 0 &&
+      nowMinutes >= 10 * 60
+    ) {
+      const since = new Date(now.getTime() - (photoInterval - 1) * 86_400_000);
       const recent = await prisma.progressPhoto.count({
         where: { userId: user.id, capturedAt: { gte: since } },
       });

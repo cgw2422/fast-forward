@@ -6,6 +6,7 @@ import { getFamilySnapshot } from '@/lib/family-data';
 import { getActiveChallenge, challengeProgress } from '@/lib/challenge';
 import { FamilyDashboard } from '@/components/family/FamilyDashboard';
 import { formatDate } from '@/lib/dates';
+import { preferredName } from '@/lib/names';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,7 +47,7 @@ export default async function FamilyPage({
     <FamilyDashboard
       ownerId={selected.ownerId}
       ownerName={firstName}
-      viewerName={user.name.split(' ')[0]}
+      viewerName={preferredName(user)}
       role={scope.role}
       owners={owners.map((o) => ({ id: o.ownerId, name: o.ownerName.split(' ')[0] }))}
       messagesSent={unreadFromMe}

@@ -30,10 +30,10 @@ export async function buildFeed(userId: string, isParticipant: boolean, limit = 
       ],
     },
     include: {
-      author: { select: { id: true, name: true } },
+      author: { select: { id: true, name: true, displayName: true } },
       reactions: { select: { emoji: true, userId: true } },
       comments: {
-        include: { user: { select: { id: true, name: true } } },
+        include: { user: { select: { id: true, name: true, displayName: true } } },
         orderBy: { createdAt: 'asc' },
         take: 20,
       },

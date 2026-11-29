@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getParticipantContext } from '@/lib/context';
+import { getParticipantContext, moduleOn } from '@/lib/context';
 import { todayKey, formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { CheckInView } from '@/components/CheckInView';
@@ -23,6 +23,12 @@ export default async function CheckInPage() {
     <>
       <PageHeader title="Daily Check-In" subtitle="How did today actually go?" backHref="/today" />
       <CheckInView
+        show={{
+          energy: moduleOn(ctx, 'ENERGY'),
+          mood: moduleOn(ctx, 'MOOD'),
+          sleep: moduleOn(ctx, 'SLEEP'),
+          journal: moduleOn(ctx, 'JOURNALING'),
+        }}
         initial={{
           energy: today?.energy ?? null,
           hunger: today?.hunger ?? null,

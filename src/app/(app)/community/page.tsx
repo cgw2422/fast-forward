@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/auth';
 import { buildFeed } from '@/lib/community';
 import { formatDate } from '@/lib/dates';
+import { preferredName } from '@/lib/names';
 import { CommunityFeed } from '@/components/community/CommunityFeed';
 
 export const dynamic = 'force-dynamic';
@@ -35,7 +36,7 @@ export default async function CommunityPage() {
           return {
             id: u.id,
             authorId: u.authorId,
-            author: u.author.name.split(' ')[0],
+            author: preferredName(u.author),
             isMine: u.authorId === me.id,
             body: u.body,
             photoId: u.photoId,
@@ -43,7 +44,7 @@ export default async function CommunityPage() {
             reactions: Array.from(byEmoji.entries()).map(([emoji, v]) => ({ emoji, ...v })),
             comments: u.comments.map((c) => ({
               id: c.id,
-              author: c.user.name.split(' ')[0],
+              author: preferredName(c.user),
               isMine: c.userId === me.id,
               body: c.body,
               when: formatDate(c.createdAt, me.timezone, 'MMM d'),

@@ -8,6 +8,7 @@ import { getActiveChallenge, challengeProgress } from '@/lib/challenge';
 import { getDashboardLayout } from '@/lib/dashboard';
 import { getTodayVitals } from '@/lib/vitals-data';
 import { greeting, formatDate, formatTime } from '@/lib/dates';
+import { preferredName } from '@/lib/names';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
 import { TodayCards } from '@/components/today/TodayCards';
 import { WeekStrip } from '@/components/today/WeekStrip';
@@ -62,7 +63,7 @@ async function TodayContent() {
           daysRemaining: progress.daysRemaining,
         }
       : null;
-  const firstName = ctx.user.name.split(' ')[0];
+  const firstName = preferredName(ctx.user);
 
   return (
     <div className="animate-fade-up">

@@ -4,6 +4,7 @@ import { requireUser } from '@/lib/auth';
 import { requireParticipant, resolveAccess, NotFoundError } from '@/lib/authz';
 import { handler, fail } from '@/lib/api';
 import { sendOnce } from '@/lib/push';
+import { preferredName } from '@/lib/names';
 
 /**
  * Private family accountability, not a social network: you only ever see posts
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
         where: { ownerId: user.id, enabled: true },
         select: { viewerId: true },
       });
-      const firstName = user.name.split(' ')[0];
+      const firstName = preferredName(user);
       await Promise.all(
         followers.map(async (f) => {
           const pref = await prisma.notificationPreference.findUnique({ where: { userId: f.viewerId } });
@@ -133,7 +134,7 @@ export async function POST(request: Request) {
       if (pref?.enabled && pref.familyMessagesEnabled) {
         await sendOnce(update.authorId, `comment:${comment.id}`, {
           kind: 'comment',
-          title: `${user.name.split(' ')[0]} commented`,
+          title: `${preferredName(user)} commented`,
           body: input.body.slice(0, 160),
           url: '/community',
           tag: 'ff-comment',

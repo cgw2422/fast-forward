@@ -51,6 +51,16 @@ const preferenceSchema = z.object({
   dailyWalkMinutes: z.number().int().positive().max(1440).optional(),
   tinyWalkMinutes: z.number().int().positive().max(1440).optional(),
   dailyStepGoal: z.number().int().nonnegative().max(200000).optional(),
+  // The same floor the recommendation engine enforces: a target typed here
+  // cannot go lower than one the calculator would have refused to suggest.
+  dailyCalorieGoal: z.number().int().min(1000).max(10000).optional(),
+  dailyProteinGoal: z.number().int().min(0).max(500).nullable().optional(),
+  weeklyWorkoutGoal: z.number().int().min(0).max(21).optional(),
+  photoIntervalDays: z.number().int().min(0).max(90).optional(),
+  weighInFrequency: z.enum(['DAILY', 'WEEKLY', 'OCCASIONALLY', 'NEVER']).optional(),
+  activityLevel: z
+    .enum(['SEDENTARY', 'LIGHTLY_ACTIVE', 'MODERATELY_ACTIVE', 'VERY_ACTIVE', 'EXTREMELY_ACTIVE'])
+    .optional(),
   defaultFastHours: z.number().positive().nullable().optional(),
   goalWeight: z.number().positive().nullable().optional(),
   weightTrendDays: z.number().int().min(1).max(60).optional(),
@@ -128,6 +138,14 @@ export async function PATCH(request: Request) {
           dailyWalkMinutes: input.dailyWalkMinutes ?? undefined,
           tinyWalkMinutes: input.tinyWalkMinutes ?? undefined,
           dailyStepGoal: input.dailyStepGoal ?? undefined,
+          dailyCalorieGoal: input.dailyCalorieGoal ?? undefined,
+          // Typing a number makes it theirs, so nothing recalculates it later.
+          calorieGoalSource: input.dailyCalorieGoal === undefined ? undefined : 'CUSTOM',
+          dailyProteinGoal: input.dailyProteinGoal === undefined ? undefined : input.dailyProteinGoal,
+          weeklyWorkoutGoal: input.weeklyWorkoutGoal ?? undefined,
+          photoIntervalDays: input.photoIntervalDays ?? undefined,
+          weighInFrequency: input.weighInFrequency ?? undefined,
+          activityLevel: input.activityLevel ?? undefined,
           defaultFastHours: input.defaultFastHours === undefined ? undefined : input.defaultFastHours,
           goalWeightKg:
             input.goalWeight === undefined

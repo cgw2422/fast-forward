@@ -6,25 +6,68 @@ import { type SessionUser } from './auth';
 import { requireOwnerUser } from './authz';
 import type { TrackingModule, UserPreference } from '@prisma/client';
 
-export const DEFAULT_MODULES: { module: TrackingModule; enabled: boolean; label: string; group: string }[] = [
-  { module: 'CALORIES', enabled: true, label: 'Food & calories', group: 'Core' },
-  { module: 'FASTING', enabled: false, label: 'Fasting', group: 'Core' },
-  { module: 'WATER', enabled: true, label: 'Water', group: 'Core' },
-  { module: 'ELECTROLYTES', enabled: true, label: 'Electrolytes', group: 'Core' },
-  { module: 'WEIGHT', enabled: true, label: 'Weight', group: 'Core' },
-  { module: 'WALKING', enabled: true, label: 'Walking', group: 'Core' },
-  { module: 'STEPS', enabled: true, label: 'Steps', group: 'Core' },
-  { module: 'WORKOUTS', enabled: true, label: 'Workouts', group: 'Core' },
-  { module: 'RUCKING', enabled: false, label: 'Rucking', group: 'Core' },
-  { module: 'POP_PACT', enabled: true, label: 'Pop Pact', group: 'Core' },
-  { module: 'HABITS', enabled: true, label: 'Tiny Wins', group: 'Core' },
-  { module: 'DAILY_CHECKIN', enabled: true, label: 'Daily Check-In', group: 'Core' },
-  { module: 'MEASUREMENTS', enabled: false, label: 'Body measurements', group: 'Optional' },
-  { module: 'SLEEP', enabled: false, label: 'Sleep', group: 'Optional' },
-  { module: 'BLOOD_PRESSURE', enabled: false, label: 'Blood pressure', group: 'Optional' },
-  { module: 'BLOOD_GLUCOSE', enabled: false, label: 'Blood glucose', group: 'Optional' },
-  { module: 'KETONES', enabled: false, label: 'Ketones', group: 'Optional' },
+/**
+ * Every tracking module, in the groups the setup wizard presents them in.
+ * `enabled` is only the starting point for a brand-new account — once someone
+ * has chosen in the wizard or in Settings, their choice is what counts.
+ *
+ * Nothing here is mandatory. A person who turns everything off still has a
+ * working account; they just have very little to look at.
+ */
+export const DEFAULT_MODULES: {
+  module: TrackingModule;
+  enabled: boolean;
+  label: string;
+  group: string;
+  hint?: string;
+}[] = [
+  // --- Nutrition
+  { module: 'CALORIES', enabled: true, label: 'Calories & food', group: 'Nutrition', hint: 'Log what you eat' },
+  { module: 'PROTEIN', enabled: true, label: 'Protein', group: 'Nutrition', hint: 'Track grams per day' },
+  { module: 'CARBS', enabled: false, label: 'Carbohydrates', group: 'Nutrition' },
+  { module: 'FAT', enabled: false, label: 'Fat', group: 'Nutrition' },
+  { module: 'FIBER', enabled: false, label: 'Fiber', group: 'Nutrition' },
+  { module: 'SODIUM', enabled: false, label: 'Sodium', group: 'Nutrition' },
+  { module: 'WATER', enabled: true, label: 'Water', group: 'Nutrition', hint: 'Hydration Station' },
+  { module: 'ELECTROLYTES', enabled: false, label: 'Electrolytes', group: 'Nutrition' },
+  { module: 'FASTING', enabled: false, label: 'Fasting log', group: 'Nutrition', hint: 'Entirely optional' },
+  { module: 'POP_PACT', enabled: false, label: 'Pop Pact', group: 'Nutrition', hint: 'Days without soda' },
+
+  // --- Body progress
+  { module: 'WEIGHT', enabled: true, label: 'Weight', group: 'Body progress' },
+  { module: 'PHOTOS', enabled: true, label: 'Progress photos', group: 'Body progress', hint: 'Private by default' },
+  { module: 'MEASUREMENTS', enabled: false, label: 'Body measurements', group: 'Body progress' },
+
+  // --- Fitness and activity
+  { module: 'WALKING', enabled: true, label: 'Walking', group: 'Fitness & activity' },
+  { module: 'STEPS', enabled: true, label: 'Daily steps', group: 'Fitness & activity' },
+  { module: 'RUCKING', enabled: false, label: 'Rucking', group: 'Fitness & activity', hint: 'Walking with a weighted pack' },
+  { module: 'WORKOUTS', enabled: true, label: 'Workouts', group: 'Fitness & activity' },
+
+  // --- Health and wellness
+  { module: 'BLOOD_PRESSURE', enabled: false, label: 'Blood pressure', group: 'Health & wellness' },
+  { module: 'RESTING_HEART_RATE', enabled: false, label: 'Resting heart rate', group: 'Health & wellness' },
+  { module: 'BLOOD_GLUCOSE', enabled: false, label: 'Blood glucose', group: 'Health & wellness' },
+  { module: 'KETONES', enabled: false, label: 'Ketones', group: 'Health & wellness' },
+  { module: 'SLEEP', enabled: false, label: 'Sleep', group: 'Health & wellness' },
+  { module: 'MOOD', enabled: true, label: 'Mood', group: 'Health & wellness' },
+  { module: 'ENERGY', enabled: true, label: 'Energy', group: 'Health & wellness' },
+  { module: 'DAILY_CHECKIN', enabled: true, label: 'Daily check-ins', group: 'Health & wellness' },
+  { module: 'JOURNALING', enabled: false, label: 'Journaling', group: 'Health & wellness', hint: 'Never shared with anyone' },
+
+  // --- Personal development
+  { module: 'HABITS', enabled: true, label: 'Custom habits', group: 'Personal development', hint: 'Tiny Wins' },
+  { module: 'PRAYER', enabled: false, label: 'Prayer', group: 'Personal development' },
+  { module: 'BIBLE_READING', enabled: false, label: 'Bible reading', group: 'Personal development' },
 ];
+
+export const MODULE_GROUPS = [
+  'Nutrition',
+  'Body progress',
+  'Fitness & activity',
+  'Health & wellness',
+  'Personal development',
+] as const;
 
 export type AppContext = {
   user: SessionUser;

@@ -57,7 +57,19 @@ async function signup(email: string, name: string, inviteCode?: string): Promise
     ...(inviteCode ? { inviteCode } : {}),
   });
   const cookie = (result.setCookie ?? '').split(';')[0];
-  return { cookie };
+  const jar = { cookie };
+  // Every app page sends an un-onboarded account to the setup wizard, so the
+  // suite completes setup the way the wizard does before testing anything
+  // behind it. This exercises the onboarding API on the way past.
+  if (cookie) await finishSetup(jar);
+  return jar;
+}
+
+/** Marks setup complete, leaving capabilities exactly as the invite set them. */
+async function finishSetup(jar: Jar): Promise<void> {
+  const loaded = await call('/api/onboarding', { jar });
+  const role = JSON.parse(loaded.body || '{}')?.draft?.role ?? 'PARTICIPANT';
+  await postJson('/api/onboarding', { action: 'complete', draft: { step: 8, role } }, jar);
 }
 
 /** A tiny but structurally valid JPEG, enough to pass content sniffing. */
@@ -330,6 +342,58 @@ async function main() {
     check(
       'an unrelated account cannot delete it',
       (await postJson('/api/community', { action: 'delete', updateId }, outsider)).status,
+      404
+    );
+  }
+
+  console.log('\nSetup is required, and private');
+  {
+    const fresh = await postJson('/api/auth/signup', {
+      email: `setup${stamp}@t.test`,
+      password: 'password123',
+      name: 'Needs Setup',
+    });
+    const jar: Jar = { cookie: (fresh.setCookie ?? '').split(';')[0] };
+    check('a brand-new account is sent to setup', (await call('/today', { jar })).status, 307);
+    check('and cannot skip to the app', (await call('/log', { jar })).status, 307);
+
+    const loaded = await call('/api/onboarding', { jar });
+    check('it can read its own draft', loaded.status, 200);
+    check('which says setup is needed', JSON.parse(loaded.body).needed, true);
+
+    // A draft belongs to one account and is never readable by another.
+    const otherDraft = await call('/api/onboarding', { jar: owner });
+    check(
+      "another account's draft is its own, not this one's",
+      JSON.parse(otherDraft.body).draft?.displayName !== 'Needs Setup',
+      true
+    );
+    check('a signed-out request gets nothing', (await call('/api/onboarding')).status, 401);
+
+    // The floor the calculator enforces is enforced again on the way in.
+    const tooLow = await postJson(
+      '/api/onboarding',
+      { action: 'save', draft: { step: 4, calorieGoal: 400 } },
+      jar
+    );
+    check('an unsafe calorie goal is refused', tooLow.status, 422);
+    const unknownField = await postJson(
+      '/api/onboarding',
+      { action: 'save', draft: { step: 1, isAdmin: true } },
+      jar
+    );
+    check('a draft cannot smuggle in unknown fields', unknownField.status, 422);
+
+    await postJson('/api/onboarding', { action: 'complete', draft: { step: 8, role: 'PARTICIPANT' } }, jar);
+    check('once finished, the app opens', (await call('/today', { jar })).status, 200);
+  }
+
+  console.log('\nAvatars are not public');
+  {
+    check('a signed-out request is rejected', (await call(`/api/avatar/${stamp}/file`)).status, 401);
+    check(
+      'an unconnected account 404s rather than confirming the person exists',
+      (await call('/api/avatar/nonexistent-id/file', { jar: outsider })).status,
       404
     );
   }

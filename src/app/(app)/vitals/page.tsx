@@ -35,6 +35,7 @@ export default async function VitalsPage() {
           glucose: moduleOn(ctx, 'BLOOD_GLUCOSE'),
           ketones: moduleOn(ctx, 'KETONES'),
           measurements: moduleOn(ctx, 'MEASUREMENTS'),
+          restingHeartRate: moduleOn(ctx, 'RESTING_HEART_RATE'),
         }}
         bloodPressure={bp.map((e) => ({
           id: e.id,

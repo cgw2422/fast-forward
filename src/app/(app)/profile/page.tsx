@@ -4,6 +4,7 @@ import { requireUser } from '@/lib/auth';
 import { pendingInvitationsFor } from '@/lib/invitations';
 import { LogoutButton } from '@/components/LogoutButton';
 import { LogoMark } from '@/components/brand/Logo';
+import { preferredName } from '@/lib/names';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,7 @@ const SECTIONS: Section[] = [
       { href: '/settings/profile', label: 'Profile & timezone', icon: '👤' },
       { href: '/settings/units', label: 'Units & appearance', icon: '📐', participantOnly: true },
       { href: '/settings/dashboard', label: 'Dashboard layout', icon: '🧩', participantOnly: true },
+      { href: '/welcome?again=1', label: 'Run setup again', icon: '🪄' },
       { href: '/settings/notifications', label: 'Notifications', icon: '🔔' },
       { href: '/settings/goals', label: 'Goals & fasting', icon: '🎚', participantOnly: true },
       { href: '/settings/tracking', label: 'What I track', icon: '🎛', participantOnly: true },
@@ -59,7 +61,9 @@ export default async function ProfilePage() {
       <header className="flex items-center gap-3 pb-5 pt-7 safe-top">
         <LogoMark size={44} />
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-extrabold tracking-tight text-cream">{user.name}</h1>
+          <h1 className="truncate text-xl font-extrabold tracking-tight text-cream">
+            {preferredName(user)}
+          </h1>
           <p className="truncate text-xs text-slate">{user.email}</p>
           <p className="mt-0.5 text-[11px] uppercase tracking-[0.14em] text-slate/70">
             {user.isParticipant ? 'Participant' : 'Supporter'}

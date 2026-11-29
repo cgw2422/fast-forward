@@ -71,6 +71,10 @@ export type SessionUser = {
   isAdmin: boolean;
   isActive: boolean;
   theme: string;
+  /** What to show them instead of their name, when they set one. */
+  displayName: string | null;
+  onboardingCompletedAt: Date | null;
+  onboardingVersion: number;
 };
 
 export async function getSessionUser(): Promise<SessionUser | null> {
@@ -100,6 +104,9 @@ export async function getSessionUser(): Promise<SessionUser | null> {
           isAdmin: true,
           isActive: true,
           theme: true,
+          displayName: true,
+          onboardingCompletedAt: true,
+          onboardingVersion: true,
         },
       },
     },

@@ -5,7 +5,14 @@ import { useRouter } from 'next/navigation';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { Sheet } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toast';
-import { classifyBloodPressure, formatSleep, MEASUREMENT_PRESETS, mgdlToMmol } from '@/lib/vitals';
+import {
+  classifyBloodPressure,
+  formatSleep,
+  MEASUREMENT_PRESETS,
+  mgdlToMmol,
+  RESTING_HR_NAME,
+  RESTING_HR_UNIT,
+} from '@/lib/vitals';
 
 type BP = { id: string; systolic: number; diastolic: number; pulse: number | null; when: string; sortKey: number; label: string };
 type Sleep = { id: string; minutes: number; quality: number | null; when: string; sortKey: number; label: string };
@@ -34,6 +41,7 @@ export function VitalsView({
     glucose: boolean;
     ketones: boolean;
     measurements: boolean;
+    restingHeartRate: boolean;
   };
   bloodPressure: BP[];
   sleep: Sleep[];
@@ -51,10 +59,17 @@ export function VitalsView({
   const [glucoseForm, setGlucoseForm] = useState({ value: '', unit: 'MGDL', context: '' });
   const [ketoneForm, setKetoneForm] = useState({ mmol: '', method: '' });
   const [measureForm, setMeasureForm] = useState({ name: 'Waist', value: '', unit: 'in' });
+  const [heartRate, setHeartRate] = useState('');
+
+  // Resting heart rate shares the measurement table, so it is filtered out of
+  // the body-measurement lists and given its own screen.
+  const restingHeartRates = measurements.filter((m) => m.name === RESTING_HR_NAME);
+  const bodyMeasurements = measurements.filter((m) => m.name !== RESTING_HR_NAME);
 
   const tabs = [
     enabled.bloodPressure && { key: 'bp', label: 'BP' },
     enabled.sleep && { key: 'sleep', label: 'Sleep' },
+    enabled.restingHeartRate && { key: 'rhr', label: 'Heart rate' },
     enabled.measurements && { key: 'measure', label: 'Measure' },
     enabled.glucose && { key: 'glucose', label: 'Glucose' },
     enabled.ketones && { key: 'ketones', label: 'Ketones' },
@@ -257,7 +272,7 @@ export function VitalsView({
             Log a measurement
           </button>
           {MEASUREMENT_PRESETS.map((name) => {
-            const rows = measurements.filter((m) => m.name === name);
+            const rows = bodyMeasurements.filter((m) => m.name === name);
             if (rows.length === 0) return null;
             const latest = rows[0];
             const first = rows[rows.length - 1];
@@ -284,13 +299,81 @@ export function VitalsView({
             );
           })}
           <HistoryList
-            rows={measurements.map((m) => ({
+            rows={bodyMeasurements.map((m) => ({
               id: m.id,
               primary: `${m.name} — ${m.value} ${m.unit}`,
               secondary: m.when,
             }))}
             onDelete={(id) => remove('measurement', id)}
             empty="No measurements yet."
+          />
+        </>
+      ) : null}
+
+      {/* ----------------------------------------------- resting heart rate */}
+      {tab === 'rhr' ? (
+        <>
+          <div className="ff-card">
+            <div className="ff-label">Resting heart rate</div>
+            <p className="mt-1 text-[12px] leading-relaxed text-slate">
+              Easiest first thing in the morning, before you get up. It is a number to watch over
+              weeks, not days.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <input
+                className="ff-input flex-1"
+                type="number"
+                inputMode="numeric"
+                placeholder="58"
+                aria-label="Resting heart rate in beats per minute"
+                value={heartRate}
+                onChange={(e) => setHeartRate(e.target.value)}
+              />
+              <button
+                type="button"
+                disabled={busy || !heartRate}
+                onClick={async () => {
+                  const value = Number(heartRate);
+                  if (!value) return;
+                  await post(
+                    { kind: 'measurement', name: RESTING_HR_NAME, value, unit: RESTING_HR_UNIT },
+                    'Logged'
+                  );
+                  setHeartRate('');
+                }}
+                className="ff-btn-primary px-5"
+              >
+                Log
+              </button>
+            </div>
+          </div>
+
+          {restingHeartRates.length > 1 ? (
+            <div className="ff-card">
+              <div className="ff-label mb-2">Trend</div>
+              <ResponsiveContainer width="100%" height={170}>
+                <LineChart
+                  data={[...restingHeartRates].reverse().map((m) => ({ when: m.when, value: m.value }))}
+                  margin={{ top: 4, right: 4, left: -20, bottom: 0 }}
+                >
+                  <CartesianGrid vertical={false} stroke="rgb(var(--c-hairline) / 0.06)" />
+                  <XAxis dataKey="when" tick={{ fontSize: 10, fill: 'rgb(var(--c-slate))' }} tickLine={false} axisLine={false} minTickGap={24} />
+                  <YAxis domain={['dataMin - 4', 'dataMax + 4']} tick={{ fontSize: 10, fill: 'rgb(var(--c-slate))' }} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={CHART_STYLE} formatter={(v) => [`${v} bpm`, 'Resting']} />
+                  <Line dataKey="value" stroke="rgb(var(--c-coral))" strokeWidth={2} dot={{ r: 2 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          ) : null}
+
+          <HistoryList
+            rows={restingHeartRates.map((m) => ({
+              id: m.id,
+              primary: `${m.value} bpm`,
+              secondary: m.when,
+            }))}
+            onDelete={(id) => remove('measurement', id)}
+            empty="No readings yet."
           />
         </>
       ) : null}

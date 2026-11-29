@@ -30,11 +30,19 @@ model User {
   isActive      Boolean @default(true)
 
   /// Profile
-  avatarKey  String?
-  theme      String    @default("dark")
-  lastSeenAt DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  avatarKey   String?
+  displayName String?
+  theme       String    @default("dark")
+  lastSeenAt  DateTime?
+
+  /// Onboarding. `onboardingVersion` lets a later release ask again without
+  /// losing the fact that this version was completed.
+  onboardingCompletedAt DateTime?
+  onboardingVersion     Int       @default(0)
+  /// Autosaved wizard answers, so setup can be left and resumed.
+  onboardingDraft       Json?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
   preference         UserPreference?
   notificationPref   NotificationPreference?
@@ -160,6 +168,39 @@ model UserPreference {
   weightTrendDays         Int    @default(7)
   weightComparePeriodDays Int    @default(30)
 
+  dailyCarbGoal     Int?
+  dailyFatGoal      Int?
+  dailyFiberGoal    Int?
+  dailySodiumGoal   Int?
+  weeklyWorkoutGoal Int              @default(3)
+  /// 0 = never. Otherwise days between prompts.
+  photoIntervalDays Int              @default(7)
+  weighInFrequency  WeighInFrequency @default(DAILY)
+
+  /// Metabolic profile, used only to estimate energy needs. Every field is
+  /// optional: without them the app simply does not offer an estimate.
+  birthYear     Int?
+  heightCm      Float?
+  /// The value the Mifflin-St Jeor equation needs. Separate from identity,
+  /// and skippable — the estimate is then withheld rather than guessed.
+  metabolicSex  MetabolicSex?
+  activityLevel ActivityLevel @default(LIGHTLY_ACTIVE)
+
+  /// What the person said they want out of this. Drives suggested goals and
+  /// the wording of the summary, never a ranking.
+  goals String[] @default([])
+
+  /// Weight-goal context, kept separate from any challenge's dates so a
+  /// 90-day challenge never implies the whole goal must land inside it.
+  startWeightKg       Float?
+  goalTargetDate      DateTime?
+  /// Sustainable change per week, stored canonically in kg. Clamped on input.
+  weeklyWeightDeltaKg Float?
+
+  /// How the calorie target was arrived at, so the app never silently
+  /// re-derives a number a clinician or the person themselves chose.
+  calorieGoalSource CalorieGoalSource @default(DEFAULT)
+
   // Prolonged-fast safety notice threshold (hours)
   safetyNoticeHours Int @default(48)
 
@@ -167,6 +208,39 @@ model UserPreference {
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum MetabolicSex {
+  FEMALE
+  MALE
+}
+
+enum ActivityLevel {
+  SEDENTARY
+  LIGHTLY_ACTIVE
+  MODERATELY_ACTIVE
+  VERY_ACTIVE
+  EXTREMELY_ACTIVE
+}
+
+enum WeighInFrequency {
+  DAILY
+  WEEKLY
+  OCCASIONALLY
+  NEVER
+}
+
+enum CalorieGoalSource {
+  /// Nobody has chosen one yet.
+  DEFAULT
+  /// Accepted the app's estimate.
+  CALCULATED
+  /// Typed their own number.
+  CUSTOM
+  /// Given by a healthcare professional. Never recalculated automatically.
+  CLINICIAN
+  /// Opted out of calorie tracking.
+  NOT_TRACKED
 }
 
 enum TrackingModule {
@@ -187,6 +261,20 @@ enum TrackingModule {
   DAILY_CHECKIN
   POP_PACT
   HABITS
+  /// Macros, each switchable on its own: someone may count protein and
+  /// nothing else, and the food UI should respect that.
+  PROTEIN
+  CARBS
+  FAT
+  FIBER
+  SODIUM
+  PHOTOS
+  RESTING_HEART_RATE
+  MOOD
+  ENERGY
+  JOURNALING
+  PRAYER
+  BIBLE_READING
 }
 
 model ModuleSetting {

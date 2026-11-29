@@ -63,9 +63,12 @@ export function FoodDayView({
   totals,
   entries,
   quickFoods,
+  macros,
 }: {
   date: string;
   isToday: boolean;
+  /** Which macros this person chose to track; the rest stay out of the way. */
+  macros: { protein: boolean; carbs: boolean; fat: boolean; fiber: boolean; sodium: boolean };
   goal: { calories: number; protein: number | null };
   totals: Totals;
   entries: Entry[];
@@ -88,6 +91,14 @@ export function FoodDayView({
   const [busy, setBusy] = useState(false);
 
   const remaining = Math.max(0, goal.calories - Math.round(totals.calories));
+  const shownMacros = [
+    macros.protein ? { label: 'Protein', value: totals.protein, unit: 'g', goal: goal.protein } : null,
+    macros.carbs ? { label: 'Carbs', value: totals.carbs, unit: 'g', goal: null } : null,
+    macros.fat ? { label: 'Fat', value: totals.fat, unit: 'g', goal: null } : null,
+    macros.fiber ? { label: 'Fiber', value: totals.fiber, unit: 'g', goal: null } : null,
+    macros.sodium ? { label: 'Sodium', value: totals.sodium, unit: 'mg', goal: null } : null,
+  ].filter((m): m is { label: string; value: number | null; unit: string; goal: number | null } => m !== null);
+
   const over = Math.round(totals.calories) - goal.calories;
   const progress = goal.calories > 0 ? totals.calories / goal.calories : 0;
 
@@ -236,11 +247,22 @@ export function FoodDayView({
           <p className="mt-1 text-sm font-semibold text-cream">
             {over > 0 ? `${over} over target` : `${remaining} left today`}
           </p>
-          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-            <Macro label="Protein" value={totals.protein} unit="g" goal={goal.protein} />
-            <Macro label="Carbs" value={totals.carbs} unit="g" />
-            <Macro label="Fat" value={totals.fat} unit="g" />
-          </div>
+          {shownMacros.length > 0 ? (
+            <div
+              className="mt-3 grid gap-2 text-center"
+              style={{ gridTemplateColumns: `repeat(${Math.min(shownMacros.length, 3)}, minmax(0, 1fr))` }}
+            >
+              {shownMacros.map((macro) => (
+                <Macro
+                  key={macro.label}
+                  label={macro.label}
+                  value={macro.value}
+                  unit={macro.unit}
+                  goal={macro.goal}
+                />
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 

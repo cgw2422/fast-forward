@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { getParticipantContext } from '@/lib/context';
 import { PageHeader } from '@/components/PageHeader';
+import { preferredName } from '@/lib/names';
 import { NotificationSettings } from '@/components/settings/NotificationSettings';
 import { getVapidKeys } from '@/lib/runtime-config';
 
@@ -57,7 +58,7 @@ export default async function NotificationSettingsPage() {
         }}
         deviceCount={deviceCount}
         vapidPublicKey={vapid.publicKey}
-        firstName={ctx.user.name.split(' ')[0]}
+        firstName={preferredName(ctx.user)}
       />
     </>
   );

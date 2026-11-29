@@ -38,8 +38,11 @@ const TEXT_FIELDS: { key: 'wins' | 'struggles' | 'symptoms'; label: string; plac
 export function CheckInView({
   initial,
   recent,
+  show,
 }: {
   initial: Ratings;
+  /** Which parts of the check-in this person actually tracks. */
+  show: { energy: boolean; mood: boolean; sleep: boolean; journal: boolean };
   recent: {
     id: string;
     date: string;
@@ -80,7 +83,15 @@ export function CheckInView({
 
   return (
     <div className="animate-fade-up space-y-3 pt-2">
-      {SCALES.map((scale) => (
+      {/* Only the scales this person tracks. Energy, mood and sleep are
+          modules of their own; hunger, stress and overall always belong to
+          the check-in itself. */}
+      {SCALES.filter((scale) => {
+        if (scale.key === 'energy') return show.energy;
+        if (scale.key === 'mood') return show.mood;
+        if (scale.key === 'sleep') return show.sleep;
+        return true;
+      }).map((scale) => (
         <div key={scale.key} className="ff-card">
           <div className="mb-3 flex items-center gap-2">
             <span className="text-base">{scale.icon}</span>
@@ -124,6 +135,7 @@ export function CheckInView({
         </div>
       ))}
 
+      {show.journal ? (
       <div className="ff-card border-electric/20">
         <div className="mb-2 flex items-center gap-2">
           <span className="text-base">🔒</span>
@@ -139,6 +151,7 @@ export function CheckInView({
           Never shared with family or supporters, whatever else you share.
         </p>
       </div>
+      ) : null}
 
       <button disabled={busy} onClick={save} className="ff-btn-primary w-full py-4 text-base">
         Save check-in
