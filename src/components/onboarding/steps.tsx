@@ -24,6 +24,16 @@ import {
 import { kgToDisplay, displayToKg, weightLabel, mlToDisplay, displayToMl, volumeLabel } from '@/lib/units';
 import { Goblin, GOBLIN_STYLES, type GoblinStyle } from '@/components/pacts/Goblin';
 import { projectSavings } from '@/lib/pact-math';
+import {
+  GOAL_TYPES,
+  UNITS,
+  UNIT_CHOICES,
+  habitNounFor,
+  presetFor,
+  vocabularyFor,
+  type UnitKey,
+} from '@/lib/pact-config';
+import { defaultName } from '@/lib/pact-draft';
 import type { VolumeUnit, WeightUnit } from '@/lib/units';
 
 type StepProps = {
@@ -1153,15 +1163,41 @@ export function StepGoblin(
   function choose(key: string) {
     const found = presets.find((p) => p.key === key);
     if (!found) return;
+    // The preset brings its whole configuration with it — goal, unit and
+    // target — rather than only a name and a goblin.
+    const config = presetFor(key);
     patch({
       pactHabitKey: key,
-      pactName: key === 'CUSTOM' ? (draft.pactName ?? '') : `No ${found.label.toLowerCase()}`,
+      pactName: key === 'CUSTOM' ? (draft.pactName ?? '') : defaultName(config),
       goblinName: found.goblinName,
       goblinStyle: found.goblinStyle,
-      pactTrackMoney: found.costly,
-      pactMode: draft.pactMode ?? 'ELIMINATE',
+      pactTrackMoney: config.trackMoney,
+      pactCostPerItem: draft.pactCostPerItem ?? config.costPerUnit ?? null,
+      pactMode: config.goalType === 'ABSTAIN' ? 'ELIMINATE' : config.goalType,
+      pactUnit: config.unit,
+      pactLimitAmount: config.target,
+      pactTargetPeriod: config.targetPeriod,
     });
   }
+
+  const goalType =
+    draft.pactMode === 'BUILD' ? 'BUILD' : draft.pactMode === 'REDUCE' ? 'REDUCE' : 'ABSTAIN';
+  const unitKey = (draft.pactUnit ?? 'TIMES') as UnitKey;
+  const unitSpec = UNITS[unitKey] ?? UNITS.CUSTOM;
+  const vocab = vocabularyFor({
+    name: draft.pactName || 'it',
+    habitNoun: habitNounFor(chosen ?? 'CUSTOM', draft.pactName || 'it'),
+    goblinName: draft.goblinName || 'your goblin',
+    goalType,
+    unit: unitKey,
+    unitLabel: draft.pactUnitLabel ?? null,
+    target: draft.pactLimitAmount ?? null,
+    targetPeriod: draft.pactTargetPeriod ?? 'DAY',
+    baseline: draft.pactBaselineAmount ?? null,
+    baselinePeriod: (draft.pactBaselinePeriod === 'WEEK' ? 'WEEK' : 'DAY') as 'DAY' | 'WEEK',
+    costPerUnit: draft.pactCostPerItem ?? null,
+    trackMoney: draft.pactTrackMoney ?? false,
+  });
 
   return (
     <StepShell
@@ -1236,38 +1272,91 @@ export function StepGoblin(
             />
           </Field>
 
-          <div className="grid grid-cols-2 gap-2">
-            <ChoiceCard
-              selected={(draft.pactMode ?? 'ELIMINATE') === 'ELIMINATE'}
-              onClick={() => patch({ pactMode: 'ELIMINATE' })}
-              title="Cut it out"
-              hint="None at all"
-            />
-            <ChoiceCard
-              selected={draft.pactMode === 'REDUCE'}
-              onClick={() => patch({ pactMode: 'REDUCE' })}
-              title="Cut it down"
-              hint="Stay under a limit"
-            />
+          <div className="space-y-2">
+            {GOAL_TYPES.map((goal) => (
+              <ChoiceCard
+                key={goal.key}
+                selected={goalType === goal.key}
+                onClick={() =>
+                  patch({ pactMode: goal.key === 'ABSTAIN' ? 'ELIMINATE' : goal.key })
+                }
+                title={goal.label}
+                hint={goal.hint}
+              />
+            ))}
           </div>
 
-          {draft.pactMode === 'REDUCE' ? (
-            <Field label="Daily limit">
-              <input
-                className="ff-input"
-                type="number"
-                inputMode="decimal"
-                placeholder="1"
-                value={draft.pactLimitAmount ?? ''}
-                onChange={(e) =>
-                  patch({ pactLimitAmount: e.target.value ? Number(e.target.value) : null })
-                }
-              />
-            </Field>
+          {goalType !== 'ABSTAIN' ? (
+            <>
+              <Field label="What are you counting?">
+                <div className="flex flex-wrap gap-2">
+                  {UNIT_CHOICES.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => patch({ pactUnit: key })}
+                      aria-pressed={unitKey === key}
+                      className={`rounded-xl border px-3 py-2 text-[13px] font-semibold transition ${
+                        unitKey === key
+                          ? 'border-lime bg-lime/[0.09] text-cream'
+                          : 'border-hairline/[0.1] bg-surface text-slate'
+                      }`}
+                    >
+                      {key === 'DONE' ? 'Just done or not' : UNITS[key].many}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+
+              {unitKey === 'CUSTOM' ? (
+                <Field label="What is one of them called?">
+                  <input
+                    className="ff-input"
+                    placeholder="episodes, chapters, laps…"
+                    value={draft.pactUnitLabel ?? ''}
+                    onChange={(e) => patch({ pactUnitLabel: e.target.value })}
+                  />
+                </Field>
+              ) : null}
+
+              <Field label={goalType === 'REDUCE' ? 'Your limit' : 'Your target'}>
+                <div className="flex gap-2">
+                  <input
+                    className="ff-input flex-1"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step={unitSpec.integer ? '1' : 'any'}
+                    placeholder={goalType === 'REDUCE' ? '30' : '20'}
+                    aria-label={goalType === 'REDUCE' ? 'Limit amount' : 'Target amount'}
+                    value={draft.pactLimitAmount ?? ''}
+                    onChange={(e) =>
+                      patch({ pactLimitAmount: e.target.value ? Number(e.target.value) : null })
+                    }
+                  />
+                  <select
+                    className="ff-input w-32"
+                    aria-label="Goal period"
+                    value={draft.pactTargetPeriod ?? 'DAY'}
+                    onChange={(e) =>
+                      patch({ pactTargetPeriod: e.target.value as 'DAY' | 'WEEK' })
+                    }
+                  >
+                    <option value="DAY">a day</option>
+                    <option value="WEEK">a week</option>
+                  </select>
+                </div>
+                <p className="mt-1.5 text-[11px] text-slate">{vocab.targetSentence}</p>
+              </Field>
+            </>
           ) : null}
 
           <Field
-            label="How many were you having?"
+            label={
+              goalType === 'BUILD'
+                ? 'How much were you managing before?'
+                : 'How much were you having?'
+            }
             hint="Only used to estimate what you avoid. Leave it blank if you would rather not guess."
           >
             <div className="flex gap-2">
@@ -1296,7 +1385,11 @@ export function StepGoblin(
             </div>
           </Field>
 
-          <label className="flex items-center justify-between rounded-2xl border border-hairline/[0.1] bg-surface px-4 py-3">
+          <label
+            className={`flex items-center justify-between rounded-2xl border border-hairline/[0.1] bg-surface px-4 py-3 ${
+              goalType === 'BUILD' || unitKey === 'DONE' || unitKey === 'DOLLARS' ? 'hidden' : ''
+            }`}
+          >
             <span className="text-[14px] font-bold text-cream">Track money saved</span>
             <input
               type="checkbox"
@@ -1306,8 +1399,8 @@ export function StepGoblin(
             />
           </label>
 
-          {draft.pactTrackMoney ? (
-            <Field label="Average cost each">
+          {draft.pactTrackMoney && goalType !== 'BUILD' ? (
+            <Field label={`Average cost per ${vocab.unitName(1)}`}>
               <input
                 className="ff-input"
                 type="number"
@@ -1322,7 +1415,7 @@ export function StepGoblin(
             </Field>
           ) : null}
 
-          {draft.pactTrackMoney && projection.perDay > 0 ? (
+          {draft.pactTrackMoney && goalType !== 'BUILD' && projection.perDay > 0 ? (
             <div className="rounded-2xl border border-lime/25 bg-lime/[0.07] p-4">
               <div className="ff-label text-lime">If this holds, you would save</div>
               <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px]">

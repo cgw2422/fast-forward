@@ -121,7 +121,11 @@ export type OnboardingDraft = {
   pactName?: string;
   goblinName?: string;
   goblinStyle?: string;
-  pactMode?: 'ELIMINATE' | 'REDUCE';
+  pactMode?: 'ELIMINATE' | 'REDUCE' | 'BUILD';
+  /** What is being counted: MINUTES, DRINKS, SESSIONS and so on. */
+  pactUnit?: string;
+  pactUnitLabel?: string;
+  pactTargetPeriod?: 'DAY' | 'WEEK';
   pactLimitAmount?: number | null;
   pactBaselineAmount?: number | null;
   pactBaselinePeriod?: 'DAY' | 'WEEK' | 'MONTH';

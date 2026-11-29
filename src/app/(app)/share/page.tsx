@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { getParticipantContext } from '@/lib/context';
 import { listPacts } from '@/lib/pacts';
+import { vocabularyFor } from '@/lib/pact-config';
 import { getActiveChallenge, challengeProgress } from '@/lib/challenge';
 import { getProgressSummary } from '@/lib/progress';
 import { formatDate } from '@/lib/dates';
@@ -33,17 +34,26 @@ export default async function SharePage() {
 
   for (const pact of pacts.summaries) {
     if (pact.pact.status !== 'ACTIVE') continue;
+    const vocab = vocabularyFor(pact.config);
+    const noun = pact.config.habitNoun?.toLowerCase() ?? pact.pact.name.toLowerCase();
     if (pact.streak.currentStreak > 0) {
       options.push({
         id: `pact-${pact.pact.id}`,
         kind: 'pact_milestone',
         label: `${pact.pact.name} streak`,
-        headline: `${pact.streak.currentStreak} days`,
-        subhead: `without ${pact.pact.name.replace(/^no\s+/i, '').toLowerCase()}`,
-        detail:
-          pact.pact.trackMoney && pact.savings.savedTotal > 0
-            ? `${money(pact.savings.savedTotal)} saved`
-            : null,
+        headline: `${pact.streak.currentStreak} ${pact.stats.unitOfTime}${
+          pact.streak.currentStreak === 1 ? '' : 's'
+        }`,
+        // What the run actually is: without it, inside the limit, or doing it.
+        subhead:
+          pact.config.goalType === 'ABSTAIN'
+            ? `without ${noun}`
+            : pact.config.goalType === 'BUILD'
+              ? `of ${noun}`
+              : `inside my ${noun} limit`,
+        detail: vocab.showMoney && pact.savings.savedTotal > 0
+          ? `${money(pact.savings.savedTotal)} saved`
+          : null,
       });
     }
     for (const milestone of pact.milestones.slice(-3)) {
@@ -56,13 +66,22 @@ export default async function SharePage() {
         detail: milestone.message,
       });
     }
-    if (pact.pact.trackMoney && pact.savings.itemsAvoided >= 10) {
+    // Only where there is something being avoided and a baseline to measure
+    // it against; a reading habit has neither.
+    if (pact.config.goalType !== 'BUILD' && (pact.stats.reclaimed ?? 0) >= 10) {
+      const reclaimed = Math.round(pact.stats.reclaimed ?? 0);
       options.push({
         id: `items-${pact.pact.id}`,
         kind: 'pact_milestone',
-        label: 'Items avoided',
-        headline: `${Math.round(pact.savings.itemsAvoided)}`,
-        subhead: `avoided since starting ${pact.pact.name}`,
+        label:
+          pact.config.unit === 'MINUTES' || pact.config.unit === 'HOURS'
+            ? 'Time reclaimed'
+            : 'What I avoided',
+        headline: vocab.amount(reclaimed),
+        subhead:
+          pact.config.unit === 'MINUTES' || pact.config.unit === 'HOURS'
+            ? `reclaimed since starting ${pact.pact.name}`
+            : `avoided since starting ${pact.pact.name}`,
       });
     }
   }

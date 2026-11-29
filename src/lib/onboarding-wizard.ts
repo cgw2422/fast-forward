@@ -4,6 +4,7 @@ import { todayKey } from './dates';
 import { DEFAULT_MODULES } from './context';
 import { seedNewUserDefaults } from './onboarding';
 import { presetFor } from './pacts';
+import { defaultName } from './pact-draft';
 import { Prisma } from '@prisma/client';
 import type { FamilyModule, TrackingModule } from '@prisma/client';
 import {
@@ -243,16 +244,23 @@ export async function completeOnboarding(
       await prisma.pact.create({
         data: {
           userId,
-          name: draft.pactName?.trim() || `No ${preset.label.toLowerCase()}`,
+          name: draft.pactName?.trim() || defaultName(preset),
           habitKey: draft.pactHabitKey,
           goblinName: draft.goblinName?.trim() || preset.goblinName,
           goblinStyle: draft.goblinStyle || preset.goblinStyle,
           goblinIcon: preset.icon,
           motivation: draft.pactMotivation?.trim() || null,
-          mode: draft.pactMode ?? 'ELIMINATE',
+          mode: draft.pactMode ?? (preset.goalType === 'ABSTAIN' ? 'ELIMINATE' : preset.goalType),
           startDate: start,
           streakStart: start,
-          limitAmount: draft.pactLimitAmount ?? null,
+          // Both columns are written: the old one for anything still reading
+          // it, the new one because that is what the engine judges by.
+          limitAmount: draft.pactLimitAmount ?? preset.target ?? null,
+          limitPeriod: draft.pactTargetPeriod ?? preset.targetPeriod,
+          targetAmount: draft.pactLimitAmount ?? preset.target ?? null,
+          targetPeriod: draft.pactTargetPeriod ?? preset.targetPeriod,
+          unit: draft.pactUnit ?? preset.unit,
+          unitLabel: draft.pactUnitLabel?.trim() || null,
           baselineAmount: draft.pactBaselineAmount ?? null,
           baselinePeriod: draft.pactBaselinePeriod ?? 'DAY',
           costPerItem: draft.pactTrackMoney ? (draft.pactCostPerItem ?? null) : null,
