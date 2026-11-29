@@ -16,6 +16,7 @@ import {
   type RecordedDay,
 } from './pact-math';
 import { pactStats, weekKey } from './pact-stats';
+import { notifySharedWin } from './connection-notify';
 import {
   PACT_PRESETS,
   habitNounFor,
@@ -222,7 +223,17 @@ export async function awardMilestones(pact: Pact, timezone: string) {
         },
       })
       .catch(() => null);
-    if (created) fresh.push(created);
+    if (created) {
+      fresh.push(created);
+      // Anyone this pact is shared with hears about it, if they asked to.
+      if (pact.shareWithSupporters) {
+        await notifySharedWin(pact.userId, {
+          label: created.label,
+          message: created.message,
+          key: created.key,
+        }).catch(() => undefined);
+      }
+    }
   }
 
   // Keep the stored longest streak in step so it survives a slip.

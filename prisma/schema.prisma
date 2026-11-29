@@ -32,6 +32,13 @@ model User {
   /// Profile
   avatarKey   String?
   displayName String?
+  /// A short handle people can be found by. Lowercase, unique, optional.
+  username    String?   @unique
+  /// Whether this account can be found by name or handle. Off means only
+  /// somebody who already knows the exact email address can find them.
+  discoverable      Boolean @default(true)
+  /// Whether an exact-email search finds them at all.
+  findableByEmail   Boolean @default(true)
   theme       String    @default("dark")
   lastSeenAt  DateTime?
 
@@ -48,6 +55,10 @@ model User {
   notificationPref   NotificationPreference?
   popPact            PopPact?
   sessions           Session[]
+  connectionsSent     ConnectionRequest[] @relation("ConnectionsSent")
+  connectionsReceived ConnectionRequest[] @relation("ConnectionsReceived")
+  blocksMade          Block[]             @relation("BlocksMade")
+  blocksReceived      Block[]             @relation("BlocksReceived")
   moduleSettings     ModuleSetting[]
   fasts              Fast[]
   fastPresets        FastPreset[]
@@ -1005,6 +1016,11 @@ model NotificationPreference {
   /// Day 1, quarter, halfway, last week, final day. Never a ranking.
   challengeMilestonesEnabled Boolean @default(true)
 
+  /// Somebody asking to connect, and the answer when you asked.
+  connectionRequestsEnabled Boolean @default(true)
+  /// A milestone or achievement somebody you follow chose to share.
+  sharedWinsEnabled         Boolean @default(true)
+
   eveningCheckEnabled Boolean @default(true)
   eveningCheckTime    String  @default("21:00")
 
@@ -1145,6 +1161,65 @@ model FamilyRelationship {
 
   @@unique([ownerId, viewerId])
   @@index([viewerId])
+}
+
+/// Asking to connect, in one of three directions. Separate from `Invitation`,
+/// which brings somebody new to the app: this is between two accounts that
+/// already exist, and accepting it creates the relationship rows directly.
+model ConnectionRequest {
+  id         String            @id @default(cuid())
+  fromUserId String
+  toUserId   String
+  kind       ConnectionKind
+  status     ConnectionStatus  @default(PENDING)
+  /// A line from the sender, shown with the request.
+  message    String?
+  /// What the sender is offering to share, for the directions where they are
+  /// the one granting access. Never widened on acceptance.
+  grantModules String[]    @default([])
+  /// The role the sender's side of the relationship is created with.
+  role         FamilyRole?
+
+  createdAt   DateTime  @default(now())
+  respondedAt DateTime?
+
+  from User @relation("ConnectionsSent", fields: [fromUserId], references: [id], onDelete: Cascade)
+  to   User @relation("ConnectionsReceived", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@index([toUserId, status])
+  @@index([fromUserId, status])
+}
+
+enum ConnectionKind {
+  /// "I would like to support you": they decide what I may see.
+  FOLLOW
+  /// "Would you support me": I decide what they may see.
+  BE_FOLLOWED
+  /// Both at once.
+  MUTUAL
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+/// One person deciding they want nothing to do with another. Blocks are
+/// one-directional in intent but enforced both ways: neither can find,
+/// request or reach the other.
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  blocker User @relation("BlocksMade", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
 }
 
 model ViewerModulePermission {
