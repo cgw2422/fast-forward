@@ -6,13 +6,16 @@ import { getTodaySnapshot } from '@/lib/queries';
 import { getDayTotals, getCalorieGoal } from '@/lib/food';
 import { getActiveChallenge, challengeProgress } from '@/lib/challenge';
 import { getDashboardLayout } from '@/lib/dashboard';
+import { getProgressSummary } from '@/lib/progress';
+import { hadActivity, heatLevel, scoreTrackedDay, streaks } from '@/lib/day-score';
+import { prisma } from '@/lib/prisma';
 import { getTodayVitals } from '@/lib/vitals-data';
 import { listPacts } from '@/lib/pacts';
 import { greeting, formatDate, formatTime } from '@/lib/dates';
 import { preferredName } from '@/lib/names';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
 import { TodayCards } from '@/components/today/TodayCards';
-import { WeekStrip } from '@/components/today/WeekStrip';
+import { DayHero } from '@/components/today/DayHero';
 import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
@@ -45,20 +48,93 @@ function TodayFallback() {
 async function TodayContent() {
   const ctx = await getParticipantContext();
   const now = new Date();
-  const [snapshot, food, calorieGoal, membership, layout, vitals, pacts] = await Promise.all([
-    getTodaySnapshot(ctx),
-    getDayTotals(ctx.user.id, now, ctx.timezone),
-    getCalorieGoal(ctx.user.id),
-    getActiveChallenge(ctx.user.id),
-    getDashboardLayout(ctx),
-    getTodayVitals(ctx),
-    listPacts(ctx.user.id, ctx.timezone),
-  ]);
+  const [snapshot, food, calorieGoal, membership, layout, vitals, pacts, history, waterPresets] =
+    await Promise.all([
+      getTodaySnapshot(ctx),
+      getDayTotals(ctx.user.id, now, ctx.timezone),
+      getCalorieGoal(ctx.user.id),
+      getActiveChallenge(ctx.user.id),
+      getDashboardLayout(ctx),
+      getTodayVitals(ctx),
+      listPacts(ctx.user.id, ctx.timezone),
+      // Ninety days is enough for a meaningful longest streak without making
+      // the dashboard pay for a full year of rows.
+      getProgressSummary(ctx, 90),
+      prisma.waterPreset.findMany({
+        where: { userId: ctx.user.id },
+        orderBy: { sortOrder: 'asc' },
+        take: 4,
+      }),
+    ]);
 
   // The card shows one pact: the active one with the longest run going.
   const primary = pacts.summaries
     .filter((s) => s.pact.status === 'ACTIVE')
     .sort((a, b) => b.streak.currentStreak - a.streak.currentStreak)[0];
+
+  // Which trackers count toward "today is done" — only the ones switched on.
+  const enabled = {
+    calories: moduleOn(ctx, 'CALORIES'),
+    water: moduleOn(ctx, 'WATER'),
+    walking: moduleOn(ctx, 'WALKING'),
+    steps: moduleOn(ctx, 'STEPS'),
+    weight: moduleOn(ctx, 'WEIGHT'),
+    habits: moduleOn(ctx, 'HABITS'),
+    checkIn: moduleOn(ctx, 'DAILY_CHECKIN'),
+  };
+  const goals = {
+    calorieGoal: calorieGoal.calories,
+    proteinGoal: calorieGoal.protein,
+    waterGoalMl: snapshot.water.goalMl,
+    walkGoalMinutes: snapshot.walk.goalMinutes,
+    stepGoal: snapshot.walk.stepGoal,
+  };
+
+  const scored = history.days.map((day) => {
+    const score = scoreTrackedDay(day, goals, enabled);
+    const active = hadActivity(day);
+    return {
+      date: day.date,
+      label: day.label,
+      percent: score.percent,
+      level: heatLevel(score.fraction, active),
+      // Showing up is the streak. Perfection is not the bar.
+      qualified: active,
+    };
+  });
+
+  const run = streaks(scored, true);
+  const todayScore = scoreTrackedDay(
+    {
+      calories: food.totals.calories || null,
+      protein: food.totals.protein,
+      waterMl: snapshot.water.totalMl || null,
+      weightKg: snapshot.weight.current,
+      habitsDone: snapshot.votesCast,
+      habitsPossible: snapshot.votesTotal,
+      walkMinutes: snapshot.walk.minutes || null,
+      steps: snapshot.walk.steps || null,
+      checkedIn: Boolean(snapshot.checkIn),
+    },
+    goals,
+    enabled
+  );
+
+  const todayIso = scored.length > 0 ? scored[scored.length - 1].date : '';
+  const week = scored.slice(-7).map((day) => ({
+    date: day.date,
+    initial: formatDate(new Date(`${day.date}T12:00:00.000Z`), 'UTC', 'EEEEE'),
+    label: formatDate(new Date(`${day.date}T12:00:00.000Z`), 'UTC', 'EEE, MMM d'),
+    percent: day.date === todayIso ? todayScore.percent : day.percent,
+    level: day.date === todayIso ? heatLevel(todayScore.fraction, todayScore.met > 0) : day.level,
+    isToday: day.date === todayIso,
+    isFuture: false,
+  }));
+
+  // Savings only count days that were actually recorded, so this stays honest.
+  const savedTotal = pacts.summaries
+    .filter((summary) => summary.pact.trackMoney)
+    .reduce((sum, summary) => sum + summary.savings.savedTotal, 0);
 
   const progress = membership ? challengeProgress(membership.challenge, ctx.timezone) : null;
   const challenge =
@@ -94,9 +170,41 @@ async function TodayContent() {
 
       <p className="ff-label mb-3">{formatDate(now, ctx.timezone).toUpperCase()}</p>
 
-      <WeekStrip timezone={ctx.timezone} />
+      <div className="mb-2.5">
+        <DayHero
+          percent={todayScore.percent}
+          met={todayScore.met}
+          total={todayScore.total}
+          week={week}
+          currentStreak={run.current}
+          longestStreak={run.longest}
+          savedLabel={
+            savedTotal > 0
+              ? `${savedTotal.toLocaleString('en-US', {
+                  style: 'currency',
+                  currency: 'USD',
+                  maximumFractionDigits: 0,
+                })} saved`
+              : null
+          }
+          goblin={
+            primary
+              ? {
+                  href: `/pacts/${primary.pact.id}`,
+                  style: primary.pact.goblinStyle,
+                  mood: primary.goblin.mood,
+                }
+              : null
+          }
+        />
+      </div>
 
       <TodayCards
+        waterPresets={waterPresets.map((preset) => ({
+          id: preset.id,
+          label: preset.label,
+          volumeMl: preset.volumeMl,
+        }))}
         layout={layout.filter((card) => card.visible).map((card) => card.key)}
         snapshot={{
           ...serialize(snapshot),
@@ -116,6 +224,7 @@ async function TodayContent() {
                 goblinStyle: primary.pact.goblinStyle,
                 mood: primary.goblin.mood,
                 currentStreak: primary.streak.currentStreak,
+                longestStreak: primary.streak.longestStreak,
                 recordedToday: primary.recordedToday,
                 savedLabel:
                   primary.pact.trackMoney && primary.savings.savedTotal > 0

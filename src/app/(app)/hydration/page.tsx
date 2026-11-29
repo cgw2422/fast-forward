@@ -5,6 +5,10 @@ import { dayRange, formatTime } from '@/lib/dates';
 import { computeWaterState } from '@/lib/reminders';
 import { PageHeader } from '@/components/PageHeader';
 import { HydrationView } from '@/components/hydration/HydrationView';
+import { TrackerAnalytics } from '@/components/charts/TrackerAnalytics';
+import { electrolyteSeries, waterSeries } from '@/lib/tracker-series';
+import { moduleOn } from '@/lib/context';
+import { mlToDisplay, volumeLabel } from '@/lib/units';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,14 +17,25 @@ export default async function HydrationPage() {
   const now = new Date();
   const { start, end } = dayRange(now, ctx.timezone);
 
-  const [presets, entries, notifPref] = await Promise.all([
+  const showElectrolytes = moduleOn(ctx, 'ELECTROLYTES');
+  const [presets, entries, notifPref, water, electrolytes] = await Promise.all([
     prisma.waterPreset.findMany({ where: { userId: ctx.user.id }, orderBy: { sortOrder: 'asc' } }),
     prisma.waterEntry.findMany({
       where: { userId: ctx.user.id, loggedAt: { gte: start, lt: end } },
       orderBy: { loggedAt: 'desc' },
     }),
     prisma.notificationPreference.findUnique({ where: { userId: ctx.user.id } }),
+    waterSeries(ctx, 90),
+    showElectrolytes ? electrolyteSeries(ctx, 90) : Promise.resolve([]),
   ]);
+
+  // Charts work in whatever unit the person reads, so the axis needs no maths.
+  const unitLabel = volumeLabel(ctx.prefs.volumeUnit);
+  const inDisplayUnits = water.map((day) => ({
+    ...day,
+    value: day.value === null ? null : Number(mlToDisplay(day.value, ctx.prefs.volumeUnit).toFixed(1)),
+  }));
+  const goalDisplay = Number(mlToDisplay(ctx.prefs.dailyWaterMl, ctx.prefs.volumeUnit).toFixed(0));
 
   const totalMl = entries.reduce((sum, e) => sum + e.volumeMl, 0);
   const state = notifPref
@@ -75,6 +90,31 @@ export default async function HydrationPage() {
                 : 'Off'
         }
       />
+
+      <div className="mt-3 space-y-3">
+        <TrackerAnalytics
+          title="Hydration history"
+          days={inDisplayUnits}
+          goal={goalDisplay}
+          unit={unitLabel}
+          category="water"
+          name="Water"
+          decimals={ctx.prefs.volumeUnit === 'L' ? 1 : 0}
+          emptyMessage="No water logged in this range yet. Tap a preset above and the chart starts filling in."
+        />
+        {showElectrolytes ? (
+          <TrackerAnalytics
+            title="Electrolytes"
+            days={electrolytes}
+            goal={null}
+            unit="servings"
+            category="electrolytes"
+            name="Servings"
+            decimals={1}
+            emptyMessage="No electrolyte servings logged in this range."
+          />
+        ) : null}
+      </div>
     </>
   );
 }

@@ -258,14 +258,55 @@ export function assessFeasibility(
   return { weeksNeeded, fitsTargetDate, fitsNinetyDays, message };
 }
 
-/** Suggested protein, a gentle 1.6 g per kg, rounded to something memorable. */
-export function suggestProtein(weightKg: number | null): number | null {
-  if (!weightKg) return null;
-  return Math.round((weightKg * 1.6) / 5) * 5;
+/**
+ * A note when a goal weight sits below the range usually considered healthy
+ * for someone's height.
+ *
+ * Deliberately not a diagnosis and not a block: the app states the range,
+ * suggests a conversation with a doctor, and lets the person set whatever
+ * goal they want. It only ever speaks up on the low side — there is no
+ * message telling anyone they ought to weigh less.
+ */
+export function goalWeightNote(heightCm: number | null, goalWeightKg: number | null): string | null {
+  if (!heightCm || !goalWeightKg || heightCm < 120) return null;
+  const metres = heightCm / 100;
+  const lowerHealthy = 18.5 * metres * metres;
+  if (goalWeightKg >= lowerHealthy) return null;
+  return 'That goal sits below the weight range usually considered healthy for your height. You can still set it, but it is worth talking through with a doctor first — and the app will not cut your calories further to chase it.';
 }
 
-/** Suggested water: ~35 mL per kg, clamped to a sane range. */
-export function suggestWaterMl(weightKg: number | null): number {
+/** Protein suggestions stay inside a band most people can actually eat. */
+export const PROTEIN_BAND_G = { min: 60, max: 220 } as const;
+/**
+ * Water suggestions stop here. Past about four litres from drinks alone there
+ * is no benefit to chase, and at the extreme there is real harm, so the app
+ * will not suggest more however heavy someone is.
+ */
+export const WATER_BAND_ML = { min: 1800, max: 4000 } as const;
+
+/**
+ * Suggested protein: a gentle 1.6 g per kg, rounded to something memorable.
+ *
+ * Measured against goal weight when that is lower, because protein needs
+ * track lean mass rather than total mass — 1.6 g/kg of a very high current
+ * weight produces a number nobody can eat. Clamped to a sensible band at both
+ * ends so the suggestion is never absurd in either direction.
+ */
+export function suggestProtein(weightKg: number | null, goalWeightKg: number | null = null): number | null {
+  if (!weightKg) return null;
+  const reference = goalWeightKg && goalWeightKg > 0 ? Math.min(weightKg, goalWeightKg) : weightKg;
+  const raw = Math.round((reference * 1.6) / 5) * 5;
+  return Math.min(PROTEIN_BAND_G.max, Math.max(PROTEIN_BAND_G.min, raw));
+}
+
+/**
+ * Suggested water: ~35 mL per kg, measured against goal weight when that is
+ * lower, and clamped to {@link WATER_BAND_ML}. This is a starting point, not a
+ * quota — thirst, heat and activity matter more than the number.
+ */
+export function suggestWaterMl(weightKg: number | null, goalWeightKg: number | null = null): number {
   if (!weightKg) return 2500;
-  return Math.min(4500, Math.max(1800, Math.round((weightKg * 35) / 100) * 100));
+  const reference = goalWeightKg && goalWeightKg > 0 ? Math.min(weightKg, goalWeightKg) : weightKg;
+  const raw = Math.round((reference * 35) / 100) * 100;
+  return Math.min(WATER_BAND_ML.max, Math.max(WATER_BAND_ML.min, raw));
 }

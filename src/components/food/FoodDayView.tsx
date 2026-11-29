@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { Sheet, ConfirmDialog } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toast';
 import { ProgressRing } from '@/components/ui/ProgressRing';
+import { MacroBar } from '@/components/charts';
+import { MacroSplit } from '@/components/food/MacroSplit';
 
 type Entry = {
   id: string;
@@ -98,6 +100,9 @@ export function FoodDayView({
     macros.fiber ? { label: 'Fiber', value: totals.fiber, unit: 'g', goal: null } : null,
     macros.sodium ? { label: 'Sodium', value: totals.sodium, unit: 'mg', goal: null } : null,
   ].filter((m): m is { label: string; value: number | null; unit: string; goal: number | null } => m !== null);
+
+  // Protein gets its own bar above; these sit underneath as plain figures.
+  const extraMacros = shownMacros.filter((macro) => macro.label !== 'Protein');
 
   const over = Math.round(totals.calories) - goal.calories;
   const progress = goal.calories > 0 ? totals.calories / goal.calories : 0;
@@ -247,12 +252,22 @@ export function FoodDayView({
           <p className="mt-1 text-sm font-semibold text-cream">
             {over > 0 ? `${over} over target` : `${remaining} left today`}
           </p>
-          {shownMacros.length > 0 ? (
+          {macros.protein ? (
+            <div className="mt-3">
+              <MacroBar
+                label="Protein"
+                value={totals.protein ?? 0}
+                goal={goal.protein}
+                category="protein"
+              />
+            </div>
+          ) : null}
+          {extraMacros.length > 0 ? (
             <div
-              className="mt-3 grid gap-2 text-center"
-              style={{ gridTemplateColumns: `repeat(${Math.min(shownMacros.length, 3)}, minmax(0, 1fr))` }}
+              className="mt-2.5 grid gap-2 text-center"
+              style={{ gridTemplateColumns: `repeat(${Math.min(extraMacros.length, 3)}, minmax(0, 1fr))` }}
             >
-              {shownMacros.map((macro) => (
+              {extraMacros.map((macro) => (
                 <Macro
                   key={macro.label}
                   label={macro.label}
@@ -265,6 +280,17 @@ export function FoodDayView({
           ) : null}
         </div>
       </div>
+
+      {macros.carbs || macros.fat ? (
+        <div className="ff-card">
+          <div className="ff-label mb-2.5">Where the energy came from</div>
+          <MacroSplit
+            protein={macros.protein ? totals.protein : null}
+            carbs={macros.carbs ? totals.carbs : null}
+            fat={macros.fat ? totals.fat : null}
+          />
+        </div>
+      ) : null}
 
       {/* meals */}
       {SLOTS.map((slot) => {

@@ -12,13 +12,16 @@
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "genkeys": "node scripts/generate-vapid.js",
-    "test": "tsx tests/reminders.test.ts && tsx tests/food.test.ts && tsx tests/progress.test.ts && tsx tests/energy.test.ts && tsx tests/pact.test.ts && npm run test:authz",
+    "test": "tsx tests/reminders.test.ts && tsx tests/food.test.ts && tsx tests/progress.test.ts && tsx tests/energy.test.ts && tsx tests/pact.test.ts && tsx tests/weight.test.ts && tsx tests/day-score.test.ts && tsx tests/series.test.ts && npm run test:authz",
     "test:authz": "tsx --conditions=react-server tests/authz.test.ts",
     "test:http": "tsx tests/authz-http.test.ts",
     "test:food": "tsx tests/food.test.ts",
     "test:progress": "tsx tests/progress.test.ts",
     "test:energy": "tsx tests/energy.test.ts",
-    "test:pact": "tsx tests/pact.test.ts"
+    "test:pact": "tsx tests/pact.test.ts",
+    "test:weight": "tsx tests/weight.test.ts",
+    "test:day": "tsx tests/day-score.test.ts",
+    "test:series": "tsx tests/series.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

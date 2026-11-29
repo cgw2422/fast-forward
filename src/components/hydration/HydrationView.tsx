@@ -66,16 +66,30 @@ export function HydrationView({
 
   return (
     <div className="animate-fade-up space-y-4 pt-2">
-      <div className="flex justify-center py-2">
-        <ProgressRing value={progress} size={218} stroke={16} color="#4D8DFF">
-          <div className="text-[11px]">💧</div>
-          <div className="text-[2.4rem] font-black leading-none tracking-tight text-cream">
+      <div className="ff-card flex items-center gap-4">
+        <ProgressRing value={progress} size={122} stroke={10} color="rgb(var(--c-electric))">
+          <div className="text-[1.6rem] font-black leading-none tracking-tight text-cream">
             {formatVolume(totalMl, volumeUnit, false)}
-            <span className="text-lg"> {volumeLabel(volumeUnit)}</span>
           </div>
-          <div className="mt-1 text-xs font-semibold text-slate">of {formatVolume(goalMl, volumeUnit)}</div>
-          <div className="mt-1 text-xs font-bold text-electric">{pct}%</div>
+          <div className="text-[11px] font-bold text-slate">{volumeLabel(volumeUnit)}</div>
+          <div className="mt-0.5 text-[11px] font-bold text-electric">{pct}%</div>
         </ProgressRing>
+        <div className="min-w-0 flex-1 space-y-2.5">
+          <div>
+            <div className="ff-label">Goal</div>
+            <div className="text-lg font-extrabold text-cream">{formatVolume(goalMl, volumeUnit)}</div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <div className="ff-label">Last</div>
+              <div className="text-[13px] font-bold text-cream">{lastWaterLabel ?? '—'}</div>
+            </div>
+            <div>
+              <div className="ff-label">Reminder</div>
+              <div className="text-[13px] font-bold text-cream">{nextReminderLabel ?? '—'}</div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5">
@@ -84,7 +98,7 @@ export function HydrationView({
             key={preset.id}
             disabled={busy}
             onClick={() => logWater({ presetId: preset.id })}
-            className="ff-btn-secondary py-3.5 text-[13px]"
+            className="ff-btn-secondary py-3 text-[13px]"
           >
             <span>{preset.icon ?? '💧'}</span>
             <span className="truncate">+ {preset.label}</span>
@@ -93,17 +107,6 @@ export function HydrationView({
         <button onClick={() => setCustomOpen(true)} className="ff-btn-secondary col-span-2 py-3 text-[13px]">
           + Custom amount
         </button>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div className="ff-card py-3">
-          <div className="ff-label">Last water</div>
-          <div className="mt-1 text-lg font-extrabold text-cream">{lastWaterLabel ?? '—'}</div>
-        </div>
-        <div className="ff-card py-3">
-          <div className="ff-label">Next reminder</div>
-          <div className="mt-1 text-lg font-extrabold text-cream">{nextReminderLabel ?? '—'}</div>
-        </div>
       </div>
 
       <div className="ff-card">

@@ -8,6 +8,7 @@ import {
   basalMetabolicRate,
   maintenanceCalories,
   suggestCalories,
+  goalWeightNote,
   suggestProtein,
   suggestWaterMl,
   FLOOR_KCAL,
@@ -166,11 +167,30 @@ console.log('\nFeasibility prefers a longer timeline to a smaller plate');
 
 console.log('\nSuggested side goals');
 {
+  // A goal below a healthy BMI gets a note, never a block and never a label.
+  check('a very low goal is flagged', goalWeightNote(180, 55) !== null, true);
+  check('a healthy goal is not flagged', goalWeightNote(180, 75), null);
+  check('a high goal is never flagged', goalWeightNote(180, 110), null);
+  // BMI 18.5 at 1.80 m is about 60 kg, so just above it passes quietly.
+  check('just above the boundary passes', goalWeightNote(180, 60.5), null);
+  check('just below the boundary is flagged', goalWeightNote(180, 59) !== null, true);
+  check('no height, no note', goalWeightNote(null, 50), null);
+  check('no goal, no note', goalWeightNote(180, null), null);
+
   check('protein is ~1.6 g/kg rounded to 5', suggestProtein(100), 160);
   check('no weight, no protein suggestion', suggestProtein(null), null);
+  // A very heavy person should not be told to eat 240 g of protein a day.
+  check('protein has a ceiling', suggestProtein(150), 220);
+  check('protein has a floor', suggestProtein(30), 60);
+  // Protein tracks lean mass, so a lower goal weight is the better reference.
+  check('protein uses goal weight when it is lower', suggestProtein(120, 90), 145);
+  check('a higher goal weight is ignored', suggestProtein(90, 120), 145);
+
   check('water scales with weight', suggestWaterMl(100), 3500);
   check('water has a floor', suggestWaterMl(40), 1800);
-  check('water has a ceiling', suggestWaterMl(200), 4500);
+  // Four litres from drinks is as far as the app will ever suggest.
+  check('water has a ceiling', suggestWaterMl(200), 4000);
+  check('water uses goal weight when it is lower', suggestWaterMl(130, 90), 3200);
   check('no weight falls back to a sane default', suggestWaterMl(null), 2500);
 }
 

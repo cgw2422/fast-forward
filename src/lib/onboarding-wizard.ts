@@ -201,10 +201,10 @@ export async function completeOnboarding(
       calorieGoalSource: calorieSource,
       dailyCalorieGoal: draft.calorieGoal && draft.calorieChoice !== 'SKIP' ? draft.calorieGoal : undefined,
       dailyProteinGoal: selected.has('PROTEIN')
-        ? (draft.proteinGoal ?? suggestProtein(draft.weightKg ?? null))
+        ? (draft.proteinGoal ?? suggestProtein(draft.weightKg ?? null, draft.goalWeightKg ?? null))
         : null,
       dailyWaterMl: selected.has('WATER')
-        ? (draft.waterMl ?? suggestWaterMl(draft.weightKg ?? null))
+        ? (draft.waterMl ?? suggestWaterMl(draft.weightKg ?? null, draft.goalWeightKg ?? null))
         : undefined,
       dailyStepGoal: draft.stepGoal ?? undefined,
       dailyWalkMinutes: draft.walkMinutes ?? undefined,

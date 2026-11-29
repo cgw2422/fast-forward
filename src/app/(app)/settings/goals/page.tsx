@@ -75,6 +75,7 @@ export default async function GoalSettingsPage() {
             ? Number(kgToDisplay(ctx.prefs.goalWeightKg, ctx.prefs.weightUnit).toFixed(1))
             : null
         }
+        heightCm={ctx.prefs.heightCm}
         weightTrendDays={ctx.prefs.weightTrendDays}
         weightComparePeriodDays={ctx.prefs.weightComparePeriodDays}
         safetyNoticeHours={ctx.prefs.safetyNoticeHours}

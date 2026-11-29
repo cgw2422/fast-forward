@@ -1,44 +1,9 @@
 /**
- * Boots the reminder scheduler inside the Next server so Railway stays a single
- * service. Set ENABLE_IN_PROCESS_CRON=false and drive /api/cron/tick from
- * Railway Cron instead if you ever scale to more than one instance.
+ * Next builds this file for every runtime, so it must stay free of Node-only
+ * imports. The actual work lives in instrumentation-node.ts.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
-
-  // Generates the push keypair and session secret on first boot so a fresh
-  // deploy needs no manual key generation.
-  try {
-    const { ensureRuntimeConfig } = await import('@/lib/runtime-config');
-    await ensureRuntimeConfig();
-  } catch (error) {
-    console.error('[config] could not prepare runtime config', error);
-  }
-
-  if (process.env.ENABLE_IN_PROCESS_CRON === 'false') {
-    console.log('[reminders] in-process scheduler disabled (ENABLE_IN_PROCESS_CRON=false)');
-    return;
-  }
-
-  const cron = (await import('node-cron')).default;
-  const { runReminderTick } = await import('@/lib/reminders');
-
-  let running = false;
-
-  cron.schedule('*/5 * * * *', async () => {
-    if (running) return; // A slow tick must not stack on the next one.
-    running = true;
-    try {
-      const result = await runReminderTick();
-      if (result.sent > 0) {
-        console.log(`[reminders] checked ${result.checked} users, sent ${result.sent}`);
-      }
-    } catch (error) {
-      console.error('[reminders] tick failed', error);
-    } finally {
-      running = false;
-    }
-  });
-
-  console.log('[reminders] in-process scheduler started (every 5 minutes)');
+  const { boot } = await import('./instrumentation-node');
+  await boot();
 }

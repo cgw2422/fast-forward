@@ -1,5 +1,7 @@
 'use client';
 
+import { CATEGORY } from '@/lib/chart-theme';
+
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, BarChart, Bar } from 'recharts';
@@ -22,8 +24,8 @@ type Session = {
 const TERRAINS = ['FLAT', 'HILLS', 'TRAIL', 'TREADMILL', 'MIXED', 'OTHER'] as const;
 
 const CHART_STYLE = {
-  background: '#182230',
-  border: '1px solid rgba(255,255,255,0.08)',
+  background: 'rgb(var(--c-raised))',
+  border: '1px solid rgb(var(--c-hairline) / 0.14)',
   borderRadius: 12,
   fontSize: 12,
 };
@@ -210,8 +212,8 @@ export function RuckView({
             <div className="h-44 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chart} margin={{ top: 6, right: 4, bottom: 0, left: -4 }}>
-                  <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={26} tick={{ fill: '#667085', fontSize: 10 }} />
+                  <CartesianGrid stroke="rgb(var(--c-hairline) / 0.07)" vertical={false} />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={26} tick={{ fill: CATEGORY.neutral, fontSize: 10 }} />
                   {/* Pack weight and total load differ by an order of magnitude, so
                       they get their own scales — otherwise the pack line, which is
                       the whole point, flattens against zero. */}
@@ -220,7 +222,7 @@ export function RuckView({
                     tickLine={false}
                     axisLine={false}
                     width={38}
-                    tick={{ fill: '#C7F43D', fontSize: 10 }}
+                    tick={{ fill: CATEGORY.habits, fontSize: 10 }}
                   />
                   <YAxis
                     yAxisId="load"
@@ -228,24 +230,24 @@ export function RuckView({
                     tickLine={false}
                     axisLine={false}
                     width={40}
-                    tick={{ fill: '#667085', fontSize: 10 }}
+                    tick={{ fill: CATEGORY.neutral, fontSize: 10 }}
                   />
-                  <Tooltip contentStyle={CHART_STYLE} labelStyle={{ color: '#F7F6F1' }} />
+                  <Tooltip contentStyle={CHART_STYLE} labelStyle={{ color: 'rgb(var(--c-cream))' }} />
                   <Line
                     yAxisId="pack"
                     type="monotone"
                     dataKey="pack"
                     name={`Pack (${w})`}
-                    stroke="#C7F43D"
+                    stroke={CATEGORY.habits}
                     strokeWidth={2.5}
-                    dot={{ r: 2.5, fill: '#C7F43D' }}
+                    dot={{ r: 2.5, fill: CATEGORY.habits }}
                   />
                   <Line
                     yAxisId="load"
                     type="monotone"
                     dataKey="totalLoad"
                     name={`Total Load (${w})`}
-                    stroke="#4D8DFF"
+                    stroke={CATEGORY.water}
                     strokeWidth={2}
                     strokeDasharray="4 3"
                     dot={false}
@@ -275,8 +277,8 @@ export function RuckView({
             <div className="h-36 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chart} margin={{ top: 4, right: 2, bottom: 0, left: 0 }}>
-                  <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={26} tick={{ fill: '#667085', fontSize: 10 }} />
+                  <CartesianGrid stroke="rgb(var(--c-hairline) / 0.07)" vertical={false} />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={26} tick={{ fill: CATEGORY.neutral, fontSize: 10 }} />
                   {/* Miles and minutes aren't comparable magnitudes either. */}
                   <YAxis
                     yAxisId="distance"
@@ -284,7 +286,7 @@ export function RuckView({
                     axisLine={false}
                     width={42}
                     tickFormatter={(v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1))}
-                    tick={{ fill: '#3DDC97', fontSize: 10 }}
+                    tick={{ fill: CATEGORY.activity, fontSize: 10 }}
                   />
                   <YAxis
                     yAxisId="minutes"
@@ -292,10 +294,10 @@ export function RuckView({
                     tickLine={false}
                     axisLine={false}
                     width={32}
-                    tick={{ fill: '#667085', fontSize: 10 }}
+                    tick={{ fill: CATEGORY.neutral, fontSize: 10 }}
                   />
-                  <Tooltip cursor={{ fill: 'rgba(255,255,255,0.04)' }} contentStyle={CHART_STYLE} labelStyle={{ color: '#F7F6F1' }} />
-                  <Bar yAxisId="distance" dataKey="distance" name={d} fill="#3DDC97" radius={[5, 5, 2, 2]} />
+                  <Tooltip cursor={{ fill: 'rgb(var(--c-hairline) / 0.06)' }} contentStyle={CHART_STYLE} labelStyle={{ color: 'rgb(var(--c-cream))' }} />
+                  <Bar yAxisId="distance" dataKey="distance" name={d} fill={CATEGORY.activity} radius={[5, 5, 2, 2]} />
                   <Bar yAxisId="minutes" dataKey="minutes" name="min" fill="#3A4759" radius={[5, 5, 2, 2]} />
                 </BarChart>
               </ResponsiveContainer>

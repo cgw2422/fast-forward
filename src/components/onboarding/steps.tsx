@@ -8,6 +8,7 @@ import {
   DEFAULT_WEEKLY_LOSS_KG,
   MAX_WEEKLY_LOSS_KG,
   suggestCalories,
+  goalWeightNote,
   suggestProtein,
   suggestWaterMl,
   type Caveat,
@@ -320,6 +321,7 @@ export function StepGoals(props: StepProps & { challengeDays: number | null }) {
     patch({ goals: nextGoals, modules: Array.from(hinted) });
   }
 
+  const lowGoalNote = goalWeightNote(draft.heightCm ?? null, draft.goalWeightKg ?? null);
   const weekly = draft.weeklyWeightDeltaKg ?? DEFAULT_WEEKLY_LOSS_KG;
   const feasibility = assessFeasibility(
     draft.weightKg ?? null,
@@ -388,6 +390,12 @@ export function StepGoals(props: StepProps & { challengeDays: number | null }) {
               }
             />
           </Field>
+
+          {lowGoalNote ? (
+            <p className="rounded-xl border border-coral/25 bg-coral/[0.06] px-3 py-2.5 text-[12px] leading-relaxed text-cream">
+              {lowGoalNote}
+            </p>
+          ) : null}
 
           {draft.startWeightKg && draft.goalWeightKg && draft.startWeightKg > draft.goalWeightKg ? (
             <p className="text-[12px] text-slate">
@@ -695,8 +703,8 @@ export function StepDailyGoals(props: StepProps) {
   const volumeUnit: VolumeUnit = draft.volumeUnit ?? 'OZ';
   const [habitText, setHabitText] = useState((draft.habits ?? []).join('\n'));
 
-  const suggestedProtein = suggestProtein(draft.weightKg ?? null);
-  const suggestedWater = suggestWaterMl(draft.weightKg ?? null);
+  const suggestedProtein = suggestProtein(draft.weightKg ?? null, draft.goalWeightKg ?? null);
+  const suggestedWater = suggestWaterMl(draft.weightKg ?? null, draft.goalWeightKg ?? null);
 
   const anything =
     selected.has('CALORIES') ||

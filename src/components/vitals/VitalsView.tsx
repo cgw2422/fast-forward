@@ -1,5 +1,7 @@
 'use client';
 
+import { CATEGORY } from '@/lib/chart-theme';
+
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
@@ -21,8 +23,8 @@ type Ketone = { id: string; mmol: number; when: string; sortKey: number; label: 
 type Measurement = { id: string; name: string; value: number; unit: string; when: string; sortKey: number };
 
 const CHART_STYLE = {
-  background: '#182230',
-  border: '1px solid rgba(255,255,255,0.08)',
+  background: 'rgb(var(--c-raised))',
+  border: '1px solid rgb(var(--c-hairline) / 0.14)',
   borderRadius: 12,
   fontSize: 12,
 };
@@ -180,12 +182,12 @@ export function VitalsView({
               <div className="h-40 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={chartData(bloodPressure)} margin={{ top: 6, right: 6, bottom: 0, left: -12 }}>
-                    <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
-                    <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={26} tick={{ fill: '#667085', fontSize: 10 }} />
-                    <YAxis tickLine={false} axisLine={false} width={34} tick={{ fill: '#667085', fontSize: 10 }} />
-                    <Tooltip contentStyle={CHART_STYLE} labelStyle={{ color: '#F7F6F1' }} />
-                    <Line type="monotone" dataKey="systolic" name="Systolic" stroke="#FF655D" strokeWidth={2.5} dot={false} />
-                    <Line type="monotone" dataKey="diastolic" name="Diastolic" stroke="#4D8DFF" strokeWidth={2.5} dot={false} />
+                    <CartesianGrid stroke="rgb(var(--c-hairline) / 0.07)" vertical={false} />
+                    <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={26} tick={{ fill: CATEGORY.neutral, fontSize: 10 }} />
+                    <YAxis tickLine={false} axisLine={false} width={34} tick={{ fill: CATEGORY.neutral, fontSize: 10 }} />
+                    <Tooltip contentStyle={CHART_STYLE} labelStyle={{ color: 'rgb(var(--c-cream))' }} />
+                    <Line type="monotone" dataKey="systolic" name="Systolic" stroke={CATEGORY.pact} strokeWidth={2.5} dot={false} />
+                    <Line type="monotone" dataKey="diastolic" name="Diastolic" stroke={CATEGORY.water} strokeWidth={2.5} dot={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -238,11 +240,11 @@ export function VitalsView({
                     data={chartData(sleep).map((s) => ({ ...s, hours: Math.round((s.minutes / 60) * 10) / 10 }))}
                     margin={{ top: 6, right: 6, bottom: 0, left: -20 }}
                   >
-                    <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
-                    <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={26} tick={{ fill: '#667085', fontSize: 10 }} />
-                    <YAxis tickLine={false} axisLine={false} width={30} tick={{ fill: '#667085', fontSize: 10 }} />
-                    <Tooltip contentStyle={CHART_STYLE} labelStyle={{ color: '#F7F6F1' }} formatter={(v: number) => [`${v} h`, 'Slept']} />
-                    <Line type="monotone" dataKey="hours" stroke="#4D8DFF" strokeWidth={2.5} dot={false} />
+                    <CartesianGrid stroke="rgb(var(--c-hairline) / 0.07)" vertical={false} />
+                    <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={26} tick={{ fill: CATEGORY.neutral, fontSize: 10 }} />
+                    <YAxis tickLine={false} axisLine={false} width={30} tick={{ fill: CATEGORY.neutral, fontSize: 10 }} />
+                    <Tooltip contentStyle={CHART_STYLE} labelStyle={{ color: 'rgb(var(--c-cream))' }} formatter={(v: number) => [`${v} h`, 'Slept']} />
+                    <Line type="monotone" dataKey="hours" stroke={CATEGORY.water} strokeWidth={2.5} dot={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>

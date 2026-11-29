@@ -26,9 +26,11 @@ export const DASHBOARD_CARDS: {
   { key: 'habits', label: "Today's Votes", hint: 'Tiny wins to tick off', module: 'HABITS' },
   { key: 'vitals', label: 'Vitals', hint: 'Blood pressure, heart rate, sleep, glucose, ketones' },
   { key: 'ruck', label: 'Pack It Forward', hint: 'Rucking and pack weight', module: 'RUCKING' },
+  { key: 'electrolytes', label: 'Electrolytes', hint: "Today's servings", module: 'ELECTROLYTES' },
+  { key: 'checkIn', label: 'Check-in', hint: 'Whether today is written down', module: 'DAILY_CHECKIN' },
   { key: 'messages', label: 'Family messages', hint: 'Pinned and unread encouragement', conditional: true },
   { key: 'photos', label: 'Forward Focus', hint: 'Progress photo reminders', module: 'PHOTOS', conditional: true },
-  { key: 'quickLinks', label: 'Quick links', hint: 'Electrolytes, check-in, timeline' },
+  { key: 'quickLinks', label: "Today's timeline", hint: 'A link to everything logged today' },
 ];
 
 export const DEFAULT_CARD_ORDER = DASHBOARD_CARDS.map((c) => c.key);

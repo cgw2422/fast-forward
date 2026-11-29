@@ -4,6 +4,8 @@ import { dayKey, formatDate, formatTime } from '@/lib/dates';
 import { getCalorieGoal, sumNutrition } from '@/lib/food';
 import { PageHeader } from '@/components/PageHeader';
 import { FoodDayView } from '@/components/food/FoodDayView';
+import { TrackerAnalytics } from '@/components/charts/TrackerAnalytics';
+import { foodSeries } from '@/lib/tracker-series';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +22,7 @@ export default async function FoodPage({
   const dayString = day.toISOString().slice(0, 10);
   const todayString = dayKey(new Date(), ctx.timezone).toISOString().slice(0, 10);
 
-  const [entries, goal, recent, favorites] = await Promise.all([
+  const [entries, goal, recent, favorites, history] = await Promise.all([
     prisma.foodLogEntry.findMany({
       where: { userId: ctx.user.id, date: day },
       orderBy: { loggedAt: 'asc' },
@@ -36,9 +38,11 @@ export default async function FoodPage({
       orderBy: { name: 'asc' },
       take: 12,
     }),
+    foodSeries(ctx, 90),
   ]);
 
   const totals = sumNutrition(entries);
+  const showProtein = moduleOn(ctx, 'PROTEIN');
 
   return (
     <>
@@ -81,6 +85,32 @@ export default async function FoodPage({
             isFavorite: f.isFavorite,
           }))}
       />
+
+      <div className="mt-3 space-y-3">
+        <TrackerAnalytics
+          title="Calorie history"
+          days={history.calories}
+          goal={goal.calories}
+          unit="cal"
+          category="calories"
+          name="Calories"
+          // Staying under the target is not scored here: the chart marks the
+          // goal line and leaves the judgement to the person.
+          overIsNeutral
+          emptyMessage="No food logged in this range yet. Log a day and the chart fills in."
+        />
+        {showProtein ? (
+          <TrackerAnalytics
+            title="Protein history"
+            days={history.protein}
+            goal={goal.protein}
+            unit="g"
+            category="protein"
+            name="Protein"
+            emptyMessage="No protein recorded in this range. Add protein to a food item and it charts here."
+          />
+        ) : null}
+      </div>
     </>
   );
 }

@@ -5,6 +5,7 @@ import { summarisePact } from '@/lib/pacts';
 import { formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { PactDashboard } from '@/components/pacts/PactDashboard';
+import { PactConsistency } from '@/components/pacts/PactConsistency';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,19 @@ export default async function PactPage({ params }: { params: Promise<{ id: strin
       label: formatDate(day, 'UTC', 'MMM d'),
     });
   }
+
+  // One point per recorded day: 100 kept, 0 slipped. Unrecorded days are left
+  // out entirely rather than counted against the person.
+  const consistency = summary.days
+    .map((day) => ({
+      date: day.date,
+      label: formatDate(new Date(`${day.date}T00:00:00.000Z`), 'UTC', 'MMM d'),
+      value: day.status === 'SLIP' ? 0 : 100,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const recordedDays = summary.days.length;
+  const keptDays = summary.streak.successfulDays;
 
   return (
     <>
@@ -98,6 +112,15 @@ export default async function PactPage({ params }: { params: Promise<{ id: strin
           recordedToday: summary.recordedToday,
         }}
       />
+
+      <div className="mt-3">
+        <PactConsistency
+          days={consistency}
+          successRate={recordedDays > 0 ? keptDays / recordedDays : null}
+          keptDays={keptDays}
+          recordedDays={recordedDays}
+        />
+      </div>
     </>
   );
 }

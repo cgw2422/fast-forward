@@ -6,8 +6,8 @@ export function ProgressRing({
   value,
   size = 200,
   stroke = 14,
-  color = '#C7F43D',
-  trackColor = 'rgba(255,255,255,0.07)',
+  color = 'rgb(var(--c-lime))',
+  trackColor = 'rgb(var(--c-hairline) / 0.08)',
   children,
 }: {
   /** 0–1. Values above 1 are clamped so the ring never lies about itself. */
@@ -47,7 +47,7 @@ export function ProgressRing({
 
 export function ProgressBar({
   value,
-  color = '#C7F43D',
+  color = 'rgb(var(--c-lime))',
   className = '',
 }: {
   value: number;
@@ -56,7 +56,7 @@ export function ProgressBar({
 }) {
   const pct = Math.max(0, Math.min(1, value)) * 100;
   return (
-    <div className={`h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07] ${className}`}>
+    <div className={`h-1.5 w-full overflow-hidden rounded-full bg-hairline/[0.08] ${className}`}>
       <div
         className="h-full rounded-full transition-[width] duration-500 ease-out"
         style={{ width: `${pct}%`, backgroundColor: color }}

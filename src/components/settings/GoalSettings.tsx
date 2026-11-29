@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { SettingsGroup, InputRow, SelectRow } from './Controls';
 import { useToast } from '@/components/ui/Toast';
-import { volumeLabel, weightLabel, type VolumeUnit, type WeightUnit } from '@/lib/units';
+import { volumeLabel, weightLabel, displayToKg, type VolumeUnit, type WeightUnit } from '@/lib/units';
+import { goalWeightNote } from '@/lib/energy';
 
 type Props = {
   volumeUnit: VolumeUnit;
@@ -15,6 +16,8 @@ type Props = {
   dailyStepGoal: number;
   defaultFastHours: number | null;
   goalWeight: number | null;
+  /** Centimetres, used only to notice an unusually low goal weight. */
+  heightCm: number | null;
   weightTrendDays: number;
   weightComparePeriodDays: number;
   safetyNoticeHours: number;
@@ -66,6 +69,11 @@ export function GoalSettings(props: Props) {
 
   const set = (key: keyof typeof form) => (value: string) => setForm({ ...form, [key]: value });
 
+  const lowGoalNote = goalWeightNote(
+    props.heightCm,
+    form.goalWeight ? displayToKg(Number(form.goalWeight), props.weightUnit) : null
+  );
+
   return (
     <div className="animate-fade-up pb-4">
       <SettingsGroup title="Daily Goals">
@@ -97,6 +105,9 @@ export function GoalSettings(props: Props) {
           placeholder="Optional"
           suffix={weightLabel(props.weightUnit)}
         />
+        {lowGoalNote ? (
+          <p className="px-1 pb-1 text-[12px] leading-relaxed text-coral">{lowGoalNote}</p>
+        ) : null}
         <SelectRow
           label="Trend smoothing"
           hint="Higher smooths out daily swings more."

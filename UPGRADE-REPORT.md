@@ -604,3 +604,210 @@ is available from day one under **Progress → Reports → Challenge**.
 5. You will be taken through setup on your next sign-in — your existing name,
    units, goals and module choices are already filled in, so it is mostly
    confirming and choosing a calorie target.
+
+---
+
+# Part two — the visual and analytics upgrade
+
+The pages worked but looked thin: one oversized card per row, a long scroll,
+and almost no way to see a trend. This part rebuilds the way the data is
+shown, without changing what any of it means.
+
+## 13. A shared chart kit
+
+Everything that draws a number now comes from one place.
+
+- **`src/lib/chart-theme.ts`** — one palette, so a colour always means the same
+  thing: lime is the thing you are doing, electric blue is water, mint is
+  movement, coral is a setback. Every value resolves through the same CSS
+  variables as the rest of the app, so charts follow the light and dark themes
+  with no second definition.
+- **`src/components/charts/index.tsx`** — `StatRing`, `BarSeries`, `AreaSeries`,
+  `LineSeries`, `CalendarHeatmap`, `MacroBar`, `StatTile`, `ChartCard` and
+  `ChartEmpty`. Tooltips are touch-friendly and show the exact date and value.
+  Axis maxima round to readable numbers, and a goal line always fits inside
+  the axis instead of falling off the top of it.
+- **`src/components/charts/TrackerAnalytics.tsx`** — the analytics block shared
+  by food, hydration, activity and the progress page: a daily chart with the
+  goal marked, a Day / Week / Month toggle, 7/30/90-day ranges, and the
+  headline figures underneath.
+
+Charts were checked at **zero entries, one entry and ninety days** of history.
+With nothing to draw they render a sentence that says what one entry would get
+you, not a shrug.
+
+**Contrast.** Secondary text was `#667085` on `#101828`, about 4:1 — tiring at
+11–12px. It is now roughly 6.5:1 in dark mode and darker in light mode, which
+is the single biggest readability change in this release.
+
+## 14. Weight — rebuilt, and the reported bug is fixed
+
+**The bug:** the weight chart said "no weigh-ins yet" when a weigh-in existed.
+The range filter required two points inside the window and fell back to
+`points.slice(-2)`, which returns one item when only one exists; the chart then
+refused to draw at `length < 2`. A single weigh-in now renders as a starting
+data point, with the line "That is your starting point. A second weigh-in
+draws the line." Fixed in `src/components/move/WeightView.tsx`, and covered by
+tests that assert the one-entry case specifically.
+
+The page now shows starting weight, current weight, goal weight, total lost,
+remaining, percent of goal, a 7-day rolling average, weekly and monthly
+changes, lowest weight and the weigh-in count; an interactive chart carrying
+the raw weigh-ins, a smoothed trend line, a goal reference line and milestone
+markers; a progress bar to the next milestone; an estimated goal date; and the
+full history, where **tapping any entry edits or removes it** (new `PATCH
+/api/weight`). Ranges are 7D / 30D / 90D / 1Y / All.
+
+Two deliberate restraints in `src/lib/weight-math.ts`:
+
+- **Nothing is invented.** Stats that need history return null rather than a
+  plausible-looking number. One weigh-in gets you one weigh-in.
+- **The estimated date is capped at a safe pace.** It needs at least four
+  weigh-ins over fourteen days, and if the observed pace is faster than about
+  2 lb a week the date is computed at the slower, sustainable pace and a note
+  says why. An aggressive fortnight never becomes a flattering target.
+
+## 15. Today — a dashboard instead of a list
+
+A new hero card carries the day's completion ring, current and longest streak,
+money saved across pacts, your goblin, and the last seven days as a strip.
+Below it, the cards are a 2-column grid on a phone and 3 on a desktop, each
+with a ring or a figure and a one-tap action: **+8 oz**, **+10m**, **+1
+serving**, **Record today**, **Log food**. Water buttons come from your own
+saved presets. Tapping one writes immediately and nudges the card.
+
+Reordering still works, and still only shows trackers you have switched on.
+Electrolytes and Check-in became cards of their own (they were buried in a
+"quick links" row), so they can be reordered and hidden like everything else.
+
+**How the completion percentage is worked out** (`src/lib/day-score.ts`):
+
+- **Food counts as done when it is *logged*, never when it is low.** Rewarding
+  a smaller number would make the dashboard cheer for skipping meals. A 600
+  calorie day and a 2,000 calorie day score identically; both are tested.
+- **Every slot caps at 100%.** Four litres against a two-litre goal is not 200%
+  of a day.
+- **A day with nothing scheduled is skipped, not failed.**
+- **The streak is "days you showed up", not "days you were perfect".**
+
+## 16. Food, hydration and activity
+
+- **Food** — calorie ring, a protein bar against your goal, a "where the energy
+  came from" split showing protein / carbs / fat as a share of the energy
+  recorded, and calorie and protein history with daily, weekly and monthly
+  views, the goal marked, daily averages, days logged and best day.
+- **Hydration** — the ring went from 218px to 122px and now shares a card with
+  the day's goal, last drink and next reminder; that alone removed a full
+  screen of scroll. Quick-add presets stay, with water history and, when the
+  module is on, electrolyte history below.
+- **Activity** — movement and step history with goals marked, plus an all-time
+  personal records panel (longest walk, furthest distance, most steps).
+
+For calories the goal is treated as a **ceiling**, not a score: "days at or
+under goal" rather than "days at goal", and no streak counter, because a run
+of days under a calorie target is exactly the thing this app should not be
+turning into a game.
+
+## 17. Pacts and the Progress tab
+
+Each pact now has a consistency chart (weekly or monthly), a success rate over
+recorded days, and days kept against days recorded — alongside the streaks,
+savings, goblin stages and milestone list it already had. Unrecorded days are
+left out rather than counted as slips.
+
+**Progress** is now a personal analytics dashboard with tabs that appear only
+for the trackers you use:
+
+- **Overview** — average daily completion, current and longest streak, active
+  days, a ninety-day completion heatmap, participation counts, vote
+  consistency and an achievement timeline.
+- **Body** — start, now, change, remaining, percent of goal and a ninety-day
+  chart. Figures come from your whole history, so they agree with the weight
+  page rather than restarting at the window edge.
+- **Nutrition**, **Activity** — the same analytics blocks as the tracker pages.
+- **Pacts** — streaks, success rate and savings per pact.
+- **Photos** — counts and links to the private timeline and the side-by-side
+  comparison. Nothing is embedded that could leak into a screenshot of another
+  page.
+
+The privacy line at the foot of the page is not decoration: weight,
+measurements and photos are still enforced by removal in `src/lib/authz.ts`,
+and this page only ever reads the signed-in account's own rows.
+
+## 18. Goal suggestions — audit and three changes
+
+The calorie engine was already individualised (Mifflin-St Jeor on age, height,
+weight, sex and activity level) and capped three ways: 0.9 kg/week maximum,
+deficit never more than 25% of maintenance, and absolute floors of 1,200 /
+1,500 kcal, with minors and pregnancy excluded from suggestions entirely. That
+stands. Three things changed:
+
+1. **Protein** was 1.6 g/kg of *current* weight, which asks someone at 150 kg to
+   eat 240 g a day. It is now measured against goal weight when that is lower,
+   and clamped to 60–220 g.
+2. **Water** was 35 mL/kg capped at 4,500 mL. The cap is now 4,000 mL and it too
+   uses goal weight when lower. Past about four litres from drinks there is
+   nothing to chase and at the extreme there is real harm.
+3. **A goal weight below a healthy BMI for your height** now gets a note in
+   onboarding and in Settings → Goals: the range, a suggestion to talk to a
+   doctor, and a reminder that the app will not cut calories further to chase
+   it. It is a note, not a diagnosis and not a block.
+
+## 19. A bug found on the way: `next dev` was broken
+
+`npm run dev` returned HTTP 500 on **every** page with `Module not found: Can't
+resolve 'http'`. Next builds `instrumentation.ts` for the edge runtime as well
+as Node, and the `NEXT_RUNTIME` guard inside it does not stop the bundler from
+resolving `web-push`, `node-cron` and `crypto` for that build. The boot code
+moved to `src/instrumentation-node.ts`, which `next.config.mjs` aliases out of
+the edge bundle. Production builds were never affected; local development was
+completely blocked.
+
+## 20. How this was verified
+
+A throwaway PostgreSQL instance, the real migrations, the real seed, and a real
+browser.
+
+- **Every migration replayed from scratch**, then ninety days of fixture history
+  loaded, then every page in the app visited at 420px and 1280px: **43 routes,
+  all HTTP 200, zero console errors and zero page errors.**
+- **Quick-log buttons exercised with real clicks** and the rows confirmed in the
+  database: 8 oz of water, 10 minutes of movement and a habit vote all written
+  and still correct after a reload.
+- **The weight page checked at zero, one and many entries** — the one-entry case
+  being the bug that was reported.
+- **Both themes checked**, and the remaining hard-coded hex colours in the ruck
+  and vitals charts moved onto the shared palette so they follow light mode too.
+- **`npm test`: 335 checks pass** (20 reminders, 17 food, 15 progress, 55 energy,
+  59 pact, 61 weight, 39 day-score, 32 series, 37 authorization).
+  `tsc --noEmit` clean, `next lint` clean, `next build` succeeds.
+
+New test files: `tests/weight.test.ts`, `tests/day-score.test.ts`,
+`tests/series.test.ts`. They cover the thin-data cases on purpose — zero
+entries, one entry, missing days in the middle of a range — because those are
+where the reported bug lived.
+
+## 21. Data safety
+
+No schema change, no migration, nothing destructive. This release adds one API
+method (`PATCH /api/weight`, scoped by `userId` so an id from another account
+matches nothing) and otherwise only changes how existing rows are displayed.
+Dashboard layouts, goals, module choices, pacts, photos and sharing permissions
+are untouched; two new dashboard cards appear in their default positions for
+accounts that already have a saved layout.
+
+## 22. Still outstanding
+
+Unchanged from the first report, and not fixable from here:
+
+- **The live deployment cannot be verified** — no Railway credentials in this
+  environment. `APP_URL` is still `http://localhost:3000` in `.env`.
+- **Backup availability cannot be confirmed**, so the rollback plan is still
+  "redeploy the previous commit", which is safe here only because this release
+  has no migration.
+- **Photo storage persistence** can only be checked from the live admin
+  Instance tab. If it reads *No*, add a Railway Volume at `/data` before anyone
+  uploads a photo.
+- Push delivery through a real push service, email for password resets, and
+  per-network share buttons all remain untested or unbuilt for the reasons
+  given in the first report.
