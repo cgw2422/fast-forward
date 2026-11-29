@@ -2,7 +2,13 @@
  * Food calculation rules. Pure functions, no database.
  * Run with: npm run test:food
  */
-import { scale, sumNutrition, recipePerServing, emptyTotals, type Nutrition } from '../src/lib/food-math';
+import {
+  scale,
+  sumNutrition,
+  recipePerServing,
+  emptyTotals,
+  type NutritionInput,
+} from '../src/lib/food-math';
 
 let passed = 0;
 let failed = 0;
@@ -13,8 +19,8 @@ function check(label: string, actual: unknown, expected: unknown) {
   console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${label}${ok ? '' : `\n        got ${actual}, want ${expected}`}`);
 }
 
-const yogurt: Nutrition = { calories: 150, protein: 15, carbs: 8, fat: 4, fiber: null, sodium: 60 };
-const oats: Nutrition = { calories: 300, protein: 10, carbs: 54, fat: 5, fiber: 8, sodium: null };
+const yogurt: NutritionInput = { calories: 150, protein: 15, carbs: 8, fat: 4, fiber: null, sodium: 60 };
+const oats: NutritionInput = { calories: 300, protein: 10, carbs: 54, fat: 5, fiber: 8, sodium: null };
 
 console.log('\nScaling by servings');
 {
@@ -62,7 +68,7 @@ console.log('\nRe-scaling an edited entry');
 {
   // The edit path divides stored totals back to per-serving, then re-scales.
   const logged = scale(yogurt, 3); // 450 cal at 3 servings
-  const perServing: Nutrition = {
+  const perServing: NutritionInput = {
     calories: logged.calories / 3,
     protein: logged.protein === null ? null : logged.protein / 3,
     carbs: null,

@@ -811,3 +811,160 @@ Unchanged from the first report, and not fixable from here:
 - Push delivery through a real push service, email for password resets, and
   per-network share buttons all remain untested or unbuilt for the reasons
   given in the first report.
+
+---
+
+# Part three — food logging and nutrition import
+
+Four ways into the food diary, two of them new, and neither costs anything to
+run.
+
+## 23. Four ways to log a food
+
+The add sheet now opens on a chooser rather than straight into a form:
+
+| | |
+|---|---|
+| 📷 **Scan a label** | Photograph the nutrition panel |
+| 📋 **Paste nutrition** | From an AI, a menu, anywhere |
+| ✏️ **Enter it myself** | Type the numbers in |
+| ⭐ **Saved foods** | Recent, favourites, meals and recipes |
+
+Saved meals and recipes were already in the food library but could only be
+managed there, not logged from the day. They now appear at the top of the
+saved list and go in with one tap.
+
+## 24. The label scanner
+
+Tesseract.js, running in the browser. No API key, no upload, no per-scan cost
+and no limit — the picture is read on the device and never leaves it.
+
+**Everything is served from this origin.** The worker, the WebAssembly core
+and the English model all live in `public/tesseract` (about 14 MB), so the
+scanner has no third-party runtime dependency and keeps working if a CDN
+disappears. The service worker caches them after first use, which makes the
+second scan instant and offline-capable. Three core builds are vendored —
+relaxed-SIMD, SIMD and plain — so the engine can pick whichever the phone
+supports, which is what keeps older iPhones working.
+
+**Preprocessing** (`src/lib/image-preprocess.ts`), all on a canvas:
+
+- the camera's own orientation is honoured, with manual quarter-turns as well;
+- cropping by edge sliders rather than a drag box, because dragging a crop
+  handle inside a scrolling sheet fights the scroll on a phone;
+- greyscale and a contrast stretch between the 2nd and 98th percentile, so one
+  glare spot cannot flatten the whole image;
+- an optional local adaptive threshold for a shadowed or glossy photo, which
+  compares each pixel to its neighbourhood instead of to one global cutoff;
+- a size floor, because below about 1000px Tesseract starts dropping the
+  indented sub-lines, and an area cap, because an oversized canvas on iOS
+  silently comes back blank rather than throwing.
+
+**Reading the panel** (`src/lib/nutrition-parse.ts`) extracts serving size,
+servings per container, and all seventeen nutrients the app knows: calories,
+protein, carbs, total fat, saturated fat, trans fat, fibre, sugars, added
+sugars, cholesterol, sodium, potassium, calcium, iron, vitamin D, vitamin A and
+vitamin C.
+
+Three rules shape the parser:
+
+1. **A percentage is not an amount.** "Total Fat 8g 10%" has one amount and one
+   daily value. Reading the 10 as grams is the classic label-scanner bug, and
+   there is a test named after it. A line carrying only a percentage records
+   the daily value and flags itself rather than inventing grams.
+2. **Nothing is invented.** A nutrient not on the label is absent, not zero.
+   "Less than 1g" is a ceiling, not a measurement, so it reads as zero and says
+   so.
+3. **Doubtful readings are flagged, not hidden.** An amount outside the
+   plausible range for one serving, macros that cannot produce the stated
+   calories, or saturated fat above total fat each raise a note on the
+   confirmation screen. Editing the value clears the flag.
+
+OCR glyph confusions are repaired only inside something that already looks like
+a number — `15O` becomes 150 and `l60mg` becomes 160mg, while "Iron" is never
+touched and "8oz" never becomes 80.
+
+## 25. Smart text import
+
+Paste an assistant's reply, a restaurant page, a markdown table, a JSON blob or
+a single typed line. The parser handles all of them, and several foods at once.
+
+**Totals are never counted twice.** A row named "Total" is caught by name, and
+a last row whose calories add up to everything above it is caught by
+arithmetic. Either way it is shown, marked, and left unticked, so importing a
+meal and its own total cannot double it. A genuine fourth food that is not the
+sum is left alone — both cases are tested.
+
+A **Copy AI prompt** button hands over a prompt that asks for one line per
+food, forbids a total line, and tells the assistant to leave out values it does
+not know rather than guessing. A test parses the prompt's own example format
+back, so the thing we ask for is always something this importer can read.
+
+## 26. The confirmation screen
+
+Shared by both features. Every value is editable; found nutrients show and the
+rest are one tap away; flagged readings are outlined; a daily-value percentage
+is displayed beside its amount but never saved as one. The **servings eaten**
+box recalculates every total as you change it, and each row can be renamed,
+reassigned to a different meal, or dropped.
+
+## 27. Nutrition dashboard and tracked nutrients
+
+The day's totals now show whichever nutrients you chose, and a picker under
+**Profile → Tracking** chooses them. Turning one off only hides it: everything
+a label provides is still recorded, so nothing is lost by changing your mind.
+Below the calorie and protein charts, a nutrient picker charts the history of
+any other tracked nutrient with the same day / week / month views.
+
+## 28. Data and privacy
+
+One additive migration (`20261130000000_nutrition_detail`): eleven nullable
+columns each on `FoodItem` and `FoodLogEntry`, and one `trackedNutrients` array
+on `UserPreference`. No `DROP`, no `TRUNCATE`, no `DELETE`, no column
+alteration. Existing rows keep NULL for the new nutrients, which is correct —
+they were never recorded, and that is not the same as zero. An empty
+`trackedNutrients` falls back to the defaults, so no existing account loses
+anything from its food page.
+
+Nutrition is health data and stays private: every query is scoped to the
+signed-in account, and none of the new fields is added to any family, supporter
+or administrator view.
+
+## 29. How this was verified
+
+- **The scanner, end to end, in a real browser.** A nutrition panel was
+  rendered to an image, uploaded through the actual file input, preprocessed
+  and read by Tesseract in the page. All sixteen values on the label came back
+  correct — calories 230, fat 8, saturated 1, trans 0, cholesterol 0, sodium
+  160, carbs 37, fibre 4, sugars 12, added sugars 10, protein 3, vitamin D 2,
+  calcium 260, iron 8, potassium 235 — with every daily-value percentage kept
+  out of the amounts. A slightly rotated copy of the same label read
+  identically.
+- **The importer, end to end.** An assistant-style reply with two foods and a
+  total was pasted in: three rows parsed, the total detected and unticked, the
+  save button offering "(2) · 970 cal", and the database afterwards holding
+  exactly two rows with unrecorded nutrients left NULL.
+- **A saved meal** was built in the library and logged from the day page, both
+  items landing in breakfast.
+- **Mobile.** Both the iPhone 13 and Pixel 7 device profiles: no horizontal
+  overflow on Today, Food, Weight, Progress or Hydration, and the full scan
+  succeeded on both.
+- **43 routes swept** again at phone and desktop width with no console or page
+  errors.
+- **`npm test`: 442 checks pass**, including 107 new ones for the parsers.
+  `tsc --noEmit`, `next lint` and `next build` all clean, and the migrations
+  replay from scratch on an empty database with no drift.
+
+## 30. One limitation worth stating plainly
+
+**The Safari engine itself could not be tested here.** WebKit is not installed
+in this container and could not be downloaded, so the iPhone runs above
+exercised the iPhone viewport, touch model and user agent under Chromium — the
+layout, not Apple's engine. The code paths that differ on Safari were handled
+deliberately rather than by testing: `createImageBitmap` falls back to an
+`<img>` on any failure (Safari before 16.4 rejects the orientation option),
+canvas area is capped because iOS returns a blank canvas instead of throwing
+when it is exceeded, clipboard reads are behind a user gesture and fail
+gracefully, and no regular expression uses lookbehind. The first thing to try
+on a real iPhone is a scan; if the reader will not start there, the paste
+importer is the fallback and needs none of that machinery.

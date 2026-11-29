@@ -6,6 +6,9 @@ import { PageHeader } from '@/components/PageHeader';
 import { FoodDayView } from '@/components/food/FoodDayView';
 import { TrackerAnalytics } from '@/components/charts/TrackerAnalytics';
 import { foodSeries } from '@/lib/tracker-series';
+import { sanitiseTracked } from '@/lib/nutrients';
+import { NutrientHistory } from '@/components/food/NutrientHistory';
+import { recipePerServing, pickNutrition, scale } from '@/lib/food';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +25,7 @@ export default async function FoodPage({
   const dayString = day.toISOString().slice(0, 10);
   const todayString = dayKey(new Date(), ctx.timezone).toISOString().slice(0, 10);
 
-  const [entries, goal, recent, favorites, history] = await Promise.all([
+  const [entries, goal, recent, favorites, history, meals, recipes] = await Promise.all([
     prisma.foodLogEntry.findMany({
       where: { userId: ctx.user.id, date: day },
       orderBy: { loggedAt: 'asc' },
@@ -39,10 +42,51 @@ export default async function FoodPage({
       take: 12,
     }),
     foodSeries(ctx, 90),
+    prisma.savedMeal.findMany({
+      where: { userId: ctx.user.id },
+      include: { items: { include: { food: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 8,
+    }),
+    prisma.recipe.findMany({
+      where: { userId: ctx.user.id },
+      include: { ingredients: { include: { food: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 8,
+    }),
   ]);
+
+  // Saved meals and recipes are one tap each; the calorie figure shown is the
+  // same arithmetic the logging endpoint will do.
+  const bundles = [
+    ...meals.map((meal) => ({
+      id: meal.id,
+      kind: 'meal' as const,
+      name: meal.name,
+      detail: `${meal.items.length} item${meal.items.length === 1 ? '' : 's'}`,
+      calories: Math.round(
+        sumNutrition(meal.items.map((item) => scale(pickNutrition(item.food), item.servings))).calories
+      ),
+    })),
+    ...recipes.map((recipe) => ({
+      id: recipe.id,
+      kind: 'recipe' as const,
+      name: recipe.name,
+      detail: `recipe · ${recipe.ingredients.length} ingredient${recipe.ingredients.length === 1 ? '' : 's'}`,
+      calories: Math.round(
+        recipePerServing(
+          recipe.ingredients.map((item) => ({ servings: item.servings, food: pickNutrition(item.food) })),
+          recipe.servings
+        ).calories
+      ),
+    })),
+  ];
 
   const totals = sumNutrition(entries);
   const showProtein = moduleOn(ctx, 'PROTEIN');
+  const tracked = sanitiseTracked(ctx.prefs.trackedNutrients);
+  // Calories and protein have their own charts; the picker covers the rest.
+  const otherTracked = tracked.filter((key) => key !== 'calories' && key !== 'protein');
 
   return (
     <>
@@ -61,6 +105,8 @@ export default async function FoodPage({
         }}
         date={dayString}
         isToday={dayString === todayString}
+        tracked={tracked}
+        bundles={bundles}
         goal={goal}
         totals={totals}
         entries={entries.map((e) => ({
@@ -89,7 +135,7 @@ export default async function FoodPage({
       <div className="mt-3 space-y-3">
         <TrackerAnalytics
           title="Calorie history"
-          days={history.calories}
+          days={history.byNutrient.calories}
           goal={goal.calories}
           unit="cal"
           category="calories"
@@ -102,12 +148,19 @@ export default async function FoodPage({
         {showProtein ? (
           <TrackerAnalytics
             title="Protein history"
-            days={history.protein}
+            days={history.byNutrient.protein}
             goal={goal.protein}
             unit="g"
             category="protein"
             name="Protein"
             emptyMessage="No protein recorded in this range. Add protein to a food item and it charts here."
+          />
+        ) : null}
+        {otherTracked.length > 0 ? (
+          <NutrientHistory
+            series={history.byNutrient}
+            options={otherTracked}
+            goals={{}}
           />
         ) : null}
       </div>

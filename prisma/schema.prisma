@@ -163,6 +163,9 @@ model UserPreference {
   dailyStepGoal           Int    @default(7000)
   dailyCalorieGoal        Int    @default(2000)
   dailyProteinGoal        Int?
+  /// Which nutrients the person wants shown on food cards and charts. Empty
+  /// means "use the defaults"; calories are always included on read.
+  trackedNutrients        String[]
   dailySleepMinutes       Int    @default(480)
   defaultFastHours        Float? @default(18)
   goalWeightKg            Float?
@@ -1257,6 +1260,20 @@ model FoodItem {
   fiber       Float?
   sodium      Float?
 
+  /// The rest of a nutrition panel. All optional: a nutrient that was never
+  /// recorded stays null rather than becoming a zero nobody entered.
+  saturatedFat Float?
+  transFat     Float?
+  sugar        Float?
+  addedSugar   Float?
+  cholesterol  Float?
+  potassium    Float?
+  calcium      Float?
+  iron         Float?
+  vitaminD     Float?
+  vitaminA     Float?
+  vitaminC     Float?
+
   isFavorite   Boolean   @default(false)
   useCount     Int       @default(0)
   lastUsedAt   DateTime?
@@ -1295,6 +1312,19 @@ model FoodLogEntry {
   fat      Float?
   fiber    Float?
   sodium   Float?
+
+  /// Scaled by servings, like the macros above. Null means "not recorded".
+  saturatedFat Float?
+  transFat     Float?
+  sugar        Float?
+  addedSugar   Float?
+  cholesterol  Float?
+  potassium    Float?
+  calcium      Float?
+  iron         Float?
+  vitaminD     Float?
+  vitaminA     Float?
+  vitaminC     Float?
 
   /// Calendar day in the user's timezone.
   date     DateTime @db.Date

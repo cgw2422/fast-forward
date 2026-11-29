@@ -8,6 +8,10 @@ import { useToast } from '@/components/ui/Toast';
 import { ProgressRing } from '@/components/ui/ProgressRing';
 import { MacroBar } from '@/components/charts';
 import { MacroSplit } from '@/components/food/MacroSplit';
+import { LabelScanner } from '@/components/food/LabelScanner';
+import { TextImport } from '@/components/food/TextImport';
+import { NUTRIENTS, type NutrientKey } from '@/lib/nutrients';
+import type { MealSlotKey } from '@/lib/nutrition-draft';
 
 type Entry = {
   id: string;
@@ -29,13 +33,15 @@ type QuickFood = {
   isFavorite: boolean;
 };
 
-type Totals = {
+type Totals = { calories: number } & Partial<Record<NutrientKey, number | null>>;
+
+/** A saved meal or recipe, logged in one tap. */
+export type Bundle = {
+  id: string;
+  kind: 'meal' | 'recipe';
+  name: string;
+  detail: string;
   calories: number;
-  protein: number | null;
-  carbs: number | null;
-  fat: number | null;
-  fiber: number | null;
-  sodium: number | null;
 };
 
 const SLOTS = [
@@ -44,6 +50,15 @@ const SLOTS = [
   { key: 'DINNER', label: 'Dinner', icon: '🍽' },
   { key: 'SNACK', label: 'Snacks', icon: '🍎' },
 ] as const;
+
+type Method = 'scan' | 'paste' | 'manual' | 'saved';
+
+const METHODS: { key: Method; icon: string; label: string; hint: string }[] = [
+  { key: 'scan', icon: '📷', label: 'Scan a label', hint: 'Photograph the nutrition panel' },
+  { key: 'paste', icon: '📋', label: 'Paste nutrition', hint: 'From an AI, a menu, anywhere' },
+  { key: 'manual', icon: '✏️', label: 'Enter it myself', hint: 'Type the numbers in' },
+  { key: 'saved', icon: '⭐', label: 'Saved foods', hint: 'Recent, favourites and meals' },
+];
 
 const EMPTY_FORM = {
   name: '',
@@ -65,22 +80,29 @@ export function FoodDayView({
   totals,
   entries,
   quickFoods,
+  bundles,
   macros,
+  tracked,
 }: {
   date: string;
   isToday: boolean;
   /** Which macros this person chose to track; the rest stay out of the way. */
   macros: { protein: boolean; carbs: boolean; fat: boolean; fiber: boolean; sodium: boolean };
+  /** The nutrients to show in the day's totals, in registry order. */
+  tracked: NutrientKey[];
   goal: { calories: number; protein: number | null };
   totals: Totals;
   entries: Entry[];
   quickFoods: QuickFood[];
+  bundles: Bundle[];
 }) {
   const router = useRouter();
   const { toast } = useToast();
 
   const [addOpen, setAddOpen] = useState(false);
   const [activeSlot, setActiveSlot] = useState<string>('BREAKFAST');
+  /** Which of the four ways in the person chose; null shows the picker. */
+  const [method, setMethod] = useState<Method | null>(null);
   const [tab, setTab] = useState<'quick' | 'search' | 'new'>('quick');
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [query, setQuery] = useState('');
@@ -93,16 +115,16 @@ export function FoodDayView({
   const [busy, setBusy] = useState(false);
 
   const remaining = Math.max(0, goal.calories - Math.round(totals.calories));
-  const shownMacros = [
-    macros.protein ? { label: 'Protein', value: totals.protein, unit: 'g', goal: goal.protein } : null,
-    macros.carbs ? { label: 'Carbs', value: totals.carbs, unit: 'g', goal: null } : null,
-    macros.fat ? { label: 'Fat', value: totals.fat, unit: 'g', goal: null } : null,
-    macros.fiber ? { label: 'Fiber', value: totals.fiber, unit: 'g', goal: null } : null,
-    macros.sodium ? { label: 'Sodium', value: totals.sodium, unit: 'mg', goal: null } : null,
-  ].filter((m): m is { label: string; value: number | null; unit: string; goal: number | null } => m !== null);
-
-  // Protein gets its own bar above; these sit underneath as plain figures.
-  const extraMacros = shownMacros.filter((macro) => macro.label !== 'Protein');
+  // Calories have the ring and protein has the bar, so the tiles cover the
+  // rest of whatever this person chose to track.
+  const extraMacros = NUTRIENTS.filter(
+    (nutrient) => tracked.includes(nutrient.key) && nutrient.key !== 'calories' && nutrient.key !== 'protein'
+  ).map((nutrient) => ({
+    label: nutrient.short,
+    value: totals[nutrient.key] ?? null,
+    unit: nutrient.unit === 'kcal' ? '' : nutrient.unit,
+    goal: null as number | null,
+  }));
 
   const over = Math.round(totals.calories) - goal.calories;
   const progress = goal.calories > 0 ? totals.calories / goal.calories : 0;
@@ -285,9 +307,9 @@ export function FoodDayView({
         <div className="ff-card">
           <div className="ff-label mb-2.5">Where the energy came from</div>
           <MacroSplit
-            protein={macros.protein ? totals.protein : null}
-            carbs={macros.carbs ? totals.carbs : null}
-            fat={macros.fat ? totals.fat : null}
+            protein={macros.protein ? (totals.protein ?? null) : null}
+            carbs={macros.carbs ? (totals.carbs ?? null) : null}
+            fat={macros.fat ? (totals.fat ?? null) : null}
           />
         </div>
       ) : null}
@@ -337,6 +359,7 @@ export function FoodDayView({
               onClick={() => {
                 setActiveSlot(slot.key);
                 setTab(quickFoods.length > 0 ? 'quick' : 'new');
+                setMethod(null);
                 setAddOpen(true);
               }}
               className="mt-2 w-full rounded-xl border border-white/10 py-2 text-xs font-bold text-slate transition active:scale-[0.99]"
@@ -357,22 +380,110 @@ export function FoodDayView({
       </div>
 
       {/* ------------------------------------------------------- add sheet */}
-      <Sheet open={addOpen} onClose={() => setAddOpen(false)} title={`Add to ${activeSlot.toLowerCase()}`}>
-        <div className="mb-3 flex gap-1 rounded-xl bg-midnight p-1">
-          {(['quick', 'search', 'new'] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`flex-1 rounded-lg py-2 text-[11px] font-bold capitalize transition ${
-                tab === t ? 'bg-lime text-midnight' : 'text-slate'
-              }`}
-            >
-              {t === 'quick' ? 'Recent' : t === 'search' ? 'Search' : 'New food'}
-            </button>
-          ))}
-        </div>
+      <Sheet
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title={
+          method === null
+            ? `Add to ${activeSlot.toLowerCase()}`
+            : (METHODS.find((entry) => entry.key === method)?.label ?? 'Add food')
+        }
+      >
+        {/* Four ways in. Everything below is one of them. */}
+        {method === null ? (
+          <div className="grid grid-cols-2 gap-2">
+            {METHODS.map((entry) => (
+              <button
+                key={entry.key}
+                onClick={() => {
+                  setMethod(entry.key);
+                  if (entry.key === 'saved') setTab('quick');
+                }}
+                className="flex flex-col items-start gap-0.5 rounded-2xl border border-hairline/[0.1] bg-midnight p-3.5 text-left transition active:scale-[0.98]"
+              >
+                <span className="text-xl">{entry.icon}</span>
+                <span className="text-[13px] font-bold text-cream">{entry.label}</span>
+                <span className="text-[10px] leading-snug text-slate">{entry.hint}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <button
+            onClick={() => setMethod(null)}
+            className="mb-3 flex items-center gap-1 text-[12px] font-bold text-slate transition hover:text-cream"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+            All four ways
+          </button>
+        )}
 
-        {tab === 'quick' ? (
+        {method === 'scan' ? (
+          <LabelScanner
+            date={date}
+            slot={activeSlot as MealSlotKey}
+            onDone={() => setAddOpen(false)}
+            onCancel={() => setMethod(null)}
+          />
+        ) : null}
+
+        {method === 'paste' ? (
+          <TextImport
+            date={date}
+            slot={activeSlot as MealSlotKey}
+            onDone={() => setAddOpen(false)}
+            onCancel={() => setMethod(null)}
+          />
+        ) : null}
+
+        {method === 'saved' ? (
+          <div className="mb-3 flex gap-1 rounded-xl bg-midnight p-1">
+            {(['quick', 'search'] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={`flex-1 rounded-lg py-2 text-[11px] font-bold transition ${
+                  tab === t ? 'bg-lime text-midnight' : 'text-slate'
+                }`}
+              >
+                {t === 'quick' ? 'Recent & meals' : 'Search'}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {method === 'saved' && tab === 'quick' && bundles.length > 0 ? (
+          <div className="mb-3">
+            <div className="ff-label mb-1.5">Saved meals and recipes</div>
+            <ul className="space-y-1.5">
+              {bundles.map((bundle) => (
+                <li key={`${bundle.kind}-${bundle.id}`}>
+                  <button
+                    disabled={busy}
+                    onClick={async () => {
+                      const body =
+                        bundle.kind === 'meal'
+                          ? { mealId: bundle.id, servings: 1 }
+                          : { recipeId: bundle.id, servings: 1 };
+                      if (await post(body)) setAddOpen(false);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl border border-hairline/[0.08] bg-midnight px-4 py-3 text-left transition active:scale-[0.99]"
+                  >
+                    <span className="shrink-0 text-base">{bundle.kind === 'meal' ? '🍱' : '🥘'}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-cream">{bundle.name}</span>
+                      <span className="block truncate text-[11px] text-slate">{bundle.detail}</span>
+                    </span>
+                    <span className="shrink-0 text-sm font-bold text-lime">{bundle.calories}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {method === 'saved' && tab === 'quick' ? (
           quickFoods.length === 0 ? (
             <p className="py-6 text-center text-sm text-slate">
               Nothing saved yet. Add a food and it&apos;s remembered for next time.
@@ -405,7 +516,7 @@ export function FoodDayView({
           )
         ) : null}
 
-        {tab === 'search' ? (
+        {method === 'saved' && tab === 'search' ? (
           <>
             <input
               className="ff-input mb-3"
@@ -436,7 +547,7 @@ export function FoodDayView({
           </>
         ) : null}
 
-        {tab === 'new' ? (
+        {method === 'manual' ? (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">

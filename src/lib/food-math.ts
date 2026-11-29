@@ -3,14 +3,29 @@
  * the server and client components can use it — and it is directly testable.
  */
 
-export type Nutrition = {
-  calories: number;
-  protein: number | null;
-  carbs: number | null;
-  fat: number | null;
-  fiber: number | null;
-  sodium: number | null;
+import { NUTRIENT_KEYS, type NutrientKey } from './nutrients';
+
+/**
+ * Every nutrient the app knows about, all present. Calories are a number;
+ * everything else is a number or null, where null means "never recorded" and
+ * is deliberately not the same as zero.
+ *
+ * Functions here always return a complete object, so a caller can read
+ * `totals.sugar` without a guard.
+ */
+export type Nutrition = { calories: number } & {
+  [K in Exclude<NutrientKey, 'calories'>]: number | null;
 };
+
+/** What callers pass in: a database row, a form, anything with some of them. */
+export type NutritionInput = { calories?: number | null } & {
+  [K in Exclude<NutrientKey, 'calories'>]?: number | null;
+};
+
+/** The nutrient columns, calories aside, that scale and sum iterate over. */
+const SCALABLE = NUTRIENT_KEYS.filter(
+  (key): key is Exclude<NutrientKey, 'calories'> => key !== 'calories'
+);
 
 export const MEAL_SLOT_KEYS = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] as const;
 
@@ -22,39 +37,50 @@ export const SLOT_LABEL: Record<string, string> = {
 };
 
 /** Scales per-serving nutrition. An unrecorded nutrient stays unrecorded. */
-export function scale(base: Nutrition, servings: number): Nutrition {
-  const mul = (value: number | null | undefined) =>
-    value === null || value === undefined ? null : value * servings;
-  return {
-    calories: base.calories * servings,
-    protein: mul(base.protein),
-    carbs: mul(base.carbs),
-    fat: mul(base.fat),
-    fiber: mul(base.fiber),
-    sodium: mul(base.sodium),
-  };
+export function scale(base: NutritionInput, servings: number): Nutrition {
+  const out = { calories: (base.calories ?? 0) * servings } as Nutrition;
+  for (const key of SCALABLE) {
+    const value = base[key];
+    out[key] = value === null || value === undefined ? null : value * servings;
+  }
+  return out;
 }
 
+/** A zeroed total, ready to accumulate into. */
 export function emptyTotals(): Nutrition {
-  return { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sodium: 0 };
+  const out = { calories: 0 } as Nutrition;
+  for (const key of SCALABLE) out[key] = 0;
+  return out;
 }
 
 /** Sums entries; a null in one food never poisons another's total. */
-export function sumNutrition(rows: Partial<Nutrition>[]): Nutrition {
+export function sumNutrition(rows: NutritionInput[]): Nutrition {
   return rows.reduce<Nutrition>((total, row) => {
     total.calories += row.calories ?? 0;
-    total.protein = (total.protein ?? 0) + (row.protein ?? 0);
-    total.carbs = (total.carbs ?? 0) + (row.carbs ?? 0);
-    total.fat = (total.fat ?? 0) + (row.fat ?? 0);
-    total.fiber = (total.fiber ?? 0) + (row.fiber ?? 0);
-    total.sodium = (total.sodium ?? 0) + (row.sodium ?? 0);
+    for (const key of SCALABLE) {
+      total[key] = (total[key] ?? 0) + (row[key] ?? 0);
+    }
     return total;
   }, emptyTotals());
 }
 
+/**
+ * Keeps only the nutrient columns, dropping anything else on the object.
+ * Used wherever a database row goes somewhere that should carry nutrition and
+ * nothing else — no ids, no timestamps, no leakage.
+ */
+export function pickNutrition(source: Record<string, unknown>): Nutrition {
+  const out = { calories: Number(source.calories ?? 0) } as Nutrition;
+  for (const key of SCALABLE) {
+    const value = source[key];
+    out[key] = typeof value === 'number' ? value : null;
+  }
+  return out;
+}
+
 /** Nutrition for one serving of a recipe, derived from its ingredients. */
 export function recipePerServing(
-  ingredients: { servings: number; food: Nutrition }[],
+  ingredients: { servings: number; food: NutritionInput }[],
   recipeServings: number
 ): Nutrition {
   const total = sumNutrition(ingredients.map((i) => scale(i.food, i.servings)));
@@ -64,7 +90,7 @@ export function recipePerServing(
 }
 
 /** Recovers per-serving values from a stored log entry so edits re-scale correctly. */
-export function perServingFrom(entry: Nutrition & { servings: number }): Nutrition {
+export function perServingFrom(entry: NutritionInput & { servings: number }): Nutrition {
   const divisor = entry.servings > 0 ? entry.servings : 1;
   return scale(entry, 1 / divisor);
 }

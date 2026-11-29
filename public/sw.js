@@ -34,7 +34,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/icons/') || url.pathname.startsWith('/_next/static/')) {
+  // /tesseract/ holds the OCR engine and the English model. They are large
+  // and never change, so caching them means the label scanner works offline
+  // after the first use and costs nothing to run again.
+  if (
+    url.pathname.startsWith('/icons/') ||
+    url.pathname.startsWith('/_next/static/') ||
+    url.pathname.startsWith('/tesseract/')
+  ) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>

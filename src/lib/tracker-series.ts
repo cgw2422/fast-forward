@@ -3,6 +3,7 @@ import { prisma } from './prisma';
 import type { AppContext } from './context';
 import { dayKey, todayKey, ymd } from './dates';
 import type { DayValue } from './series';
+import { NUTRIENT_KEYS, type NutrientKey } from './nutrients';
 
 /**
  * Per-day history for a single tracker, for the analytics blocks on the food,
@@ -82,10 +83,8 @@ export async function electrolyteSeries(ctx: AppContext, days = 90): Promise<Day
 /* ------------------------------------------------------------------ food */
 
 export type FoodSeries = {
-  calories: DayValue[];
-  protein: DayValue[];
-  carbs: DayValue[];
-  fat: DayValue[];
+  /** One series per nutrient, every one the registry knows about. */
+  byNutrient: Record<NutrientKey, DayValue[]>;
   /** Totals across the window, for the macro split. */
   macroTotals: { protein: number; carbs: number; fat: number };
 };
@@ -94,39 +93,39 @@ export async function foodSeries(ctx: AppContext, days = 90): Promise<FoodSeries
   const { start, end, order, index } = skeleton(ctx, days);
   const rows = await prisma.foodLogEntry.findMany({
     where: { userId: ctx.user.id, date: { gte: start, lte: end } },
-    select: { date: true, calories: true, protein: true, carbs: true, fat: true },
+    select: Object.fromEntries([
+      ['date', true],
+      ...NUTRIENT_KEYS.map((key) => [key, true]),
+    ]) as Record<string, true>,
   });
 
-  const calories = new Map<string, number>();
-  const protein = new Map<string, number>();
-  const carbs = new Map<string, number>();
-  const fat = new Map<string, number>();
+  const totals = new Map<NutrientKey, Map<string, number>>(
+    NUTRIENT_KEYS.map((key) => [key, new Map<string, number>()])
+  );
   const macroTotals = { protein: 0, carbs: 0, fat: 0 };
 
-  for (const row of rows) {
+  for (const row of rows as unknown as (Record<NutrientKey, number | null> & { date: Date })[]) {
     const key = ymd(row.date, 'UTC');
-    add(calories, key, row.calories);
-    if (row.protein !== null) {
-      add(protein, key, row.protein);
-      macroTotals.protein += row.protein;
+    for (const nutrient of NUTRIENT_KEYS) {
+      const value = row[nutrient];
+      // A nutrient that was never recorded must not become a zero in the
+      // average; only days that actually carried a value are counted.
+      if (value === null || value === undefined) continue;
+      add(totals.get(nutrient) as Map<string, number>, key, value);
     }
-    if (row.carbs !== null) {
-      add(carbs, key, row.carbs);
-      macroTotals.carbs += row.carbs;
-    }
-    if (row.fat !== null) {
-      add(fat, key, row.fat);
-      macroTotals.fat += row.fat;
-    }
+    macroTotals.protein += row.protein ?? 0;
+    macroTotals.carbs += row.carbs ?? 0;
+    macroTotals.fat += row.fat ?? 0;
   }
 
-  return {
-    calories: assemble(order, index, calories),
-    protein: assemble(order, index, protein),
-    carbs: assemble(order, index, carbs),
-    fat: assemble(order, index, fat),
-    macroTotals,
-  };
+  const byNutrient = Object.fromEntries(
+    NUTRIENT_KEYS.map((nutrient) => [
+      nutrient,
+      assemble(order, index, totals.get(nutrient) as Map<string, number>),
+    ])
+  ) as Record<NutrientKey, DayValue[]>;
+
+  return { byNutrient, macroTotals };
 }
 
 /* -------------------------------------------------------------- activity */

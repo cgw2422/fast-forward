@@ -12,7 +12,7 @@
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "genkeys": "node scripts/generate-vapid.js",
-    "test": "tsx tests/reminders.test.ts && tsx tests/food.test.ts && tsx tests/progress.test.ts && tsx tests/energy.test.ts && tsx tests/pact.test.ts && tsx tests/weight.test.ts && tsx tests/day-score.test.ts && tsx tests/series.test.ts && npm run test:authz",
+    "test": "tsx tests/reminders.test.ts && tsx tests/food.test.ts && tsx tests/progress.test.ts && tsx tests/energy.test.ts && tsx tests/pact.test.ts && tsx tests/weight.test.ts && tsx tests/day-score.test.ts && tsx tests/series.test.ts && tsx tests/nutrition-parse.test.ts && npm run test:authz",
     "test:authz": "tsx --conditions=react-server tests/authz.test.ts",
     "test:http": "tsx tests/authz-http.test.ts",
     "test:food": "tsx tests/food.test.ts",
@@ -21,7 +21,8 @@
     "test:pact": "tsx tests/pact.test.ts",
     "test:weight": "tsx tests/weight.test.ts",
     "test:day": "tsx tests/day-score.test.ts",
-    "test:series": "tsx tests/series.test.ts"
+    "test:series": "tsx tests/series.test.ts",
+    "test:nutrition": "tsx tests/nutrition-parse.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -48,6 +49,7 @@
     "recharts": "^2.15.0",
     "server-only": "^0.0.1",
     "tailwindcss": "^3.4.17",
+    "tesseract.js": "^7.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "web-push": "^3.6.7",

@@ -25,6 +25,12 @@ const nextConfig = {
   async headers() {
     return [
       {
+        // The OCR engine and model are vendored and immutable; a year of
+        // caching keeps the second scan instant and offline-capable.
+        source: '/tesseract/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
         source: '/sw.js',
         headers: [
           { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },

@@ -5,11 +5,25 @@ import { handler, fail } from '@/lib/api';
 import { NotFoundError } from '@/lib/authz';
 import { logTimeline, removeTimelineFor } from '@/lib/timeline';
 import { dayKey } from '@/lib/dates';
-import { scale, touchFood, recipePerServing, type Nutrition } from '@/lib/food';
+import {
+  scale,
+  touchFood,
+  recipePerServing,
+  pickNutrition,
+  perServingFrom,
+  type Nutrition,
+} from '@/lib/food';
+import { NUTRIENT_KEYS } from '@/lib/nutrients';
 import { evaluateParticipation } from '@/lib/achievements';
 
 const slot = z.enum(['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK']);
 const optionalNumber = z.number().nonnegative().nullable().optional();
+
+/** Every nutrient column, optional and non-negative, built from the registry
+ *  so a new nutrient needs no change here. */
+const nutrientFields = Object.fromEntries(
+  NUTRIENT_KEYS.filter((key) => key !== 'calories').map((key) => [key, optionalNumber])
+) as Record<string, typeof optionalNumber>;
 
 const createSchema = z.object({
   /** One of: an existing library item, a recipe, a saved meal, or ad-hoc values. */
@@ -21,11 +35,7 @@ const createSchema = z.object({
   brand: z.string().max(80).nullable().optional(),
   calories: z.number().nonnegative().max(20000).optional(),
   servingSize: z.string().max(60).nullable().optional(),
-  protein: optionalNumber,
-  carbs: optionalNumber,
-  fat: optionalNumber,
-  fiber: optionalNumber,
-  sodium: optionalNumber,
+  ...nutrientFields,
 
   servings: z.number().positive().max(100).default(1),
   slot: slot.default('SNACK'),
@@ -55,7 +65,7 @@ export async function POST(request: Request) {
 
       const created = await prisma.$transaction(
         meal.items.map((item) => {
-          const n = scale(item.food as unknown as Nutrition, item.servings * input.servings);
+          const n = scale(pickNutrition(item.food), item.servings * input.servings);
           return prisma.foodLogEntry.create({
             data: {
               userId: ctx.user.id,
@@ -95,7 +105,7 @@ export async function POST(request: Request) {
       if (!food) throw new NotFoundError();
       name = food.name;
       brand = food.brand;
-      base = food as unknown as Nutrition;
+      base = pickNutrition(food);
       foodId = food.id;
     } else if (input.recipeId) {
       const recipe = await prisma.recipe.findFirst({
@@ -105,7 +115,7 @@ export async function POST(request: Request) {
       if (!recipe) throw new NotFoundError();
       name = recipe.name;
       base = recipePerServing(
-        recipe.ingredients.map((i) => ({ servings: i.servings, food: i.food as unknown as Nutrition })),
+        recipe.ingredients.map((i) => ({ servings: i.servings, food: pickNutrition(i.food) })),
         recipe.servings
       );
       recipeId = recipe.id;
@@ -115,14 +125,7 @@ export async function POST(request: Request) {
       }
       name = input.name.trim();
       brand = input.brand ?? null;
-      base = {
-        calories: input.calories,
-        protein: input.protein ?? null,
-        carbs: input.carbs ?? null,
-        fat: input.fat ?? null,
-        fiber: input.fiber ?? null,
-        sodium: input.sodium ?? null,
-      };
+      base = pickNutrition({ ...input, calories: input.calories });
 
       // Remember it so the same food is one tap next time.
       if (input.saveToLibrary) {
@@ -203,14 +206,7 @@ export async function PATCH(request: Request) {
     // so editing an old entry never picks up a later nutrition correction.
     let nutrition = {};
     if (servings !== undefined && entry.servings > 0) {
-      const perServing: Nutrition = {
-        calories: entry.calories / entry.servings,
-        protein: entry.protein === null ? null : entry.protein / entry.servings,
-        carbs: entry.carbs === null ? null : entry.carbs / entry.servings,
-        fat: entry.fat === null ? null : entry.fat / entry.servings,
-        fiber: entry.fiber === null ? null : entry.fiber / entry.servings,
-        sodium: entry.sodium === null ? null : entry.sodium / entry.servings,
-      };
+      const perServing = perServingFrom({ ...pickNutrition(entry), servings: entry.servings });
       nutrition = { servings, ...scale(perServing, servings) };
     }
 

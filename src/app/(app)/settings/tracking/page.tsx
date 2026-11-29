@@ -2,6 +2,8 @@ import { prisma } from '@/lib/prisma';
 import { getParticipantContext, DEFAULT_MODULES } from '@/lib/context';
 import { PageHeader } from '@/components/PageHeader';
 import { TrackingSettings } from '@/components/settings/TrackingSettings';
+import { NutrientPicker } from '@/components/settings/NutrientPicker';
+import { sanitiseTracked } from '@/lib/nutrients';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +23,9 @@ export default async function TrackingSettingsPage() {
           enabled: enabled.get(m.module) ?? m.enabled,
         }))}
       />
+      <div className="mt-3">
+        <NutrientPicker initial={sanitiseTracked(ctx.prefs.trackedNutrients)} />
+      </div>
     </>
   );
 }
