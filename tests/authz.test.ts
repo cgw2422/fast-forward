@@ -60,9 +60,7 @@ async function canViewPhoto(viewerId: string, photoId: string): Promise<boolean>
   if (!photo) return false;
   const scope = await resolveAccess(viewerId, photo.userId);
   if (!scope) return false;
-  if (scope.role === 'OWNER') return true;
-  if (!scope.modules.has('PROGRESS_PHOTOS')) return false;
-  return scope.visibilities.has(photo.visibility);
+  return scope.isSelf;
 }
 
 async function main() {
@@ -96,18 +94,20 @@ async function main() {
   check('ADULT_VIEWER cannot see OWNER_ONLY', visibilitiesFor('ADULT_VIEWER').includes('OWNER_ONLY'), false);
   check('FAMILY_VIEWER sees only FAMILY', visibilitiesFor('FAMILY_VIEWER').join(','), 'FAMILY');
 
-  console.log('\nPhoto access, end to end');
+  console.log('\nProgress photos belong to one person');
   check('owner reads own OWNER_ONLY', await canViewPhoto(owner.id, ownerOnly.id), true);
   check('owner reads own ADULTS', await canViewPhoto(owner.id, adults.id), true);
   check('owner reads own FAMILY', await canViewPhoto(owner.id, family.id), true);
 
-  check('wife reads ADULTS', await canViewPhoto(wife.id, adults.id), true);
-  check('wife reads FAMILY', await canViewPhoto(wife.id, family.id), true);
-  check('wife BLOCKED from OWNER_ONLY', await canViewPhoto(wife.id, ownerOnly.id), false);
-
-  check('son reads FAMILY', await canViewPhoto(son.id, family.id), true);
-  check('son BLOCKED from ADULTS (shirtless photos)', await canViewPhoto(son.id, adults.id), false);
-  check('son BLOCKED from OWNER_ONLY', await canViewPhoto(son.id, ownerOnly.id), false);
+  // The three visibility levels still exist and still decide what the owner
+  // may include in their own exported graphic. What they no longer do is let
+  // a second account see anything.
+  check('an adult viewer cannot read ADULTS', await canViewPhoto(wife.id, adults.id), false);
+  check('an adult viewer cannot read FAMILY', await canViewPhoto(wife.id, family.id), false);
+  check('an adult viewer cannot read OWNER_ONLY', await canViewPhoto(wife.id, ownerOnly.id), false);
+  check('a family viewer cannot read FAMILY', await canViewPhoto(son.id, family.id), false);
+  check('a family viewer cannot read ADULTS', await canViewPhoto(son.id, adults.id), false);
+  check('a family viewer cannot read OWNER_ONLY', await canViewPhoto(son.id, ownerOnly.id), false);
 
   console.log('\nUnrelated users are invisible to each other');
   check('outsider has no access to owner', await resolveAccess(outsider.id, owner.id), null);
@@ -121,20 +121,25 @@ async function main() {
   check('son may NOT see daily check-ins', sonScope?.modules.has('DAILY_CHECKIN'), false);
   check('son may NOT see electrolytes', sonScope?.modules.has('ELECTROLYTES'), false);
   check('son may NOT see measurements', sonScope?.modules.has('MEASUREMENTS'), false);
+  check('nobody may see weight, whatever is granted', sonScope?.modules.has('WEIGHT'), false);
+  check('nor the weight trend', sonScope?.modules.has('WEIGHT_TREND'), false);
+  check('nor progress photos', sonScope?.modules.has('PROGRESS_PHOTOS'), false);
+  check('and a viewer is never "self"', sonScope?.isSelf, false);
   check('son may see rucking', sonScope?.modules.has('RUCKING'), true);
   check('viewer never has write access', sonScope?.canWrite, false);
 
   {
-    // Revoking the photos module hides even photos the role would otherwise allow.
-    await prisma.viewerModulePermission.update({
-      where: { relationshipId_module: { relationshipId: sonRel.id, module: 'PROGRESS_PHOTOS' } },
-      data: { enabled: false },
+    // A stale grant from before the privacy rule must not resurrect access.
+    await prisma.viewerModulePermission.create({
+      data: { relationshipId: sonRel.id, module: 'PROGRESS_PHOTOS', enabled: true },
     });
-    check('photos revoked -> FAMILY photo now hidden', await canViewPhoto(son.id, family.id), false);
-    await prisma.viewerModulePermission.update({
-      where: { relationshipId_module: { relationshipId: sonRel.id, module: 'PROGRESS_PHOTOS' } },
-      data: { enabled: true },
+    await prisma.viewerModulePermission.create({
+      data: { relationshipId: sonRel.id, module: 'WEIGHT', enabled: true },
     });
+    const stale = await resolveAccess(son.id, owner.id);
+    check('a leftover photo grant is ignored', stale?.modules.has('PROGRESS_PHOTOS'), false);
+    check('a leftover weight grant is ignored', stale?.modules.has('WEIGHT'), false);
+    check('and the photo still cannot be read', await canViewPhoto(son.id, family.id), false);
   }
 
   console.log('\nDisabling a relationship cuts access immediately');

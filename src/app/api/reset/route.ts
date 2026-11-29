@@ -21,7 +21,7 @@ const schema = z.object({
  * ever affect is the one making the request.
  */
 export async function POST(request: Request) {
-  const limited = rateLimit(clientKey(request, 'reset-data'), 5, 3600);
+  const limited = rateLimit(clientKey(request, 'reset-data'), 10, 3600);
   if (!limited.allowed) return fail('Too many attempts. Try again later.', 429);
 
   const parsed = schema.safeParse(await request.json().catch(() => ({})));

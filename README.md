@@ -17,7 +17,7 @@ phone's dark mode is not what you want.
 | **Setup** | An eight-screen wizard on first sign-in that personalises the whole app: profile, metabolic details, goals, an evidence-based calorie estimate, which of 31 tracking modules you want, daily targets, sharing and reminders. Autosaves, resumes, and can be run again from Settings. |
 | **Today** | Live dashboard — fast clock, Pop Pact streak, hydration, walking, weight, and Today's Votes. Cards appear and disappear with your tracking modules. |
 | **The Fast Lane** | Presets (16:8 → 48h), custom durations, backdated starts, optional targets, extended-fast day counting, milestone history, stats and charts. No failure state. |
-| **The Pop Pact** | First-class streak feature with milestones, custom reasons, honest slip logging, and the Fizz Emergency craving screen. |
+| **My Pacts** | Any habit, not just soda: pick or invent one, name your goblin, choose to cut it out or cut it down. Streaks, a recorded-days calendar, honest setback logging, the craving screen, and an estimated-savings calculator. As many pacts at once as you like. |
 | **Hydration Station** | Custom containers, quick-add, entry history, and a reminder engine that counts from your last drink. |
 | **Electrolytes** | Your own products with your own numbers. No dosing advice. |
 | **Walk This Weigh** | Minutes, distance, steps, weekly chart, and a one-tap Tiny Win so a short day is never a zero. |
@@ -34,7 +34,9 @@ phone's dark mode is not what you want.
 | **Progress** | Consistency first — days logged, follow-through, check-ins — then the trends, over 7, 30 or 90 days. |
 | **Reports** | Weekly and end-of-challenge summaries, downloadable as Markdown or day-by-day CSV, shareable only if you tap share, and then only the participation lines. |
 | **Community** | Shared updates with reactions and comments, visible only to people you have a live relationship with. Not a social network: no public posts, no followers, no rankings. |
-| **Family View** | Read-only accounts for family, scoped per module, with their own dashboard and a Cheer Me On composer. |
+| **Family View** | Read-only accounts for family, scoped per module, with their own dashboard and a Cheer Me On composer. Weight and photos are never among the options. |
+| **Share My Win** | Social graphics drawn on your own device — square, story or landscape, light or dark — for pact milestones, savings, streaks, challenge progress and photos. Native share sheet where supported, download everywhere else. |
+| **Start Over** | Re-run setup without losing anything, or erase your tracking data entirely and begin again, with your account, connections and challenge membership intact. |
 | **Administration** | Accounts, invitations, challenges and instance health — deliberately separate from data access. An administrator gains no visibility of anyone's health information. |
 | **Reminders** | Web push with Nag Levels 1–5, four personalities, quiet hours, habit-stack triggers, an evening recap, and per-category switches for food, weigh-in, check-in, weekly photo, weekly report and challenge milestones. |
 
@@ -210,12 +212,12 @@ These rules are covered by `tests/reminders.test.ts`.
 ## Tests
 
 ```bash
-npm run test           # reminders, food, progress, energy maths, authorization units
+npm run test           # reminders, food, progress, energy, pact maths, authorization
 npm run test:authz     # authorization units only (needs DATABASE_URL)
 npm run test:http      # authorization over HTTP (see below)
 ```
 
-`npm run test` runs 126 checks with no server and no database writes.
+`npm run test` runs 191 checks; only the authorization suite touches a database.
 
 The HTTP suite needs a server on a **throwaway database**, because it creates
 its own accounts and the first one bootstraps as administrator — the same path
@@ -231,8 +233,8 @@ BASE_URL=http://localhost:3000 npm run test:http
 localhost, so it cannot weaken the deployed service.)
 
 Authorization is treated as a security requirement, not an optional extra. The
-85 HTTP checks prove that a supporter cannot start a fast or log water, food,
-weight, walks, rucks, vitals, habits, workouts or check-ins; cannot change
+106 HTTP checks prove that a supporter cannot start a fast or log water, food,
+weight, walks, rucks, vitals, habits, workouts, pacts or check-ins; cannot change
 tracking preferences, notification settings or module toggles, though they can
 rename their own account; cannot export data, download a report or reorder a
 dashboard they do not have. They prove that a `FAMILY_VIEWER` cannot reach
@@ -240,8 +242,11 @@ dashboard they do not have. They prove that a `FAMILY_VIEWER` cannot reach
 cannot reach `OWNER_ONLY`, and that an **administrator inherits no access to
 either**. They prove that an outsider cannot react to, comment on or delete a
 community update, cannot change or even confirm the existence of someone else's
-challenge, and that one participant cannot touch another's relationships,
-messages or photos. Restricted resources answer `404`, never `403`.
+challenge or pact, and that one participant cannot touch another's
+relationships, messages or photos. They prove that weight and photo grants
+cannot be created, that a stale grant is ignored, and that a reset wipes only
+the requesting account while leaving everyone else's data, the relationship
+and the challenge intact. Restricted resources answer `404`, never `403`.
 
 ### Running the scheduler externally instead
 
@@ -279,6 +284,7 @@ npm run dev
 | `npm run db:push` | Push the schema |
 | `npm run db:seed` | Seed the first participant + administrator |
 | `npm run test:energy` | The calorie estimate and its safety rules |
+| `npm run test:pact` | Pact savings, streaks and milestones |
 | `npm run genkeys` | Generate VAPID keys |
 
 ---
@@ -301,6 +307,36 @@ your weight, calories or fasting times.
 
 There are no leaderboards. Three people in the same challenge see each other's
 day count and whatever each has chosen to share, and nothing ranks them.
+
+## Weight and progress photos are private. Full stop.
+
+No account can see another account's weight, body measurements or progress
+photos. Not a supporter, not a family member, not a challenge member, not an
+administrator. There is no toggle, because there is nothing to toggle.
+
+This is enforced in one place — `PRIVATE_FOREVER_MODULES` in `src/lib/authz.ts`
+— and enforced by removal rather than by checking:
+
+- Those modules are **not in** `ALL_FAMILY_MODULES`, so the sharing UI cannot
+  offer them and the API rejects them as invalid input.
+- `resolveAccess` **strips them from every scope it builds**, so a grant row
+  left over from before the rule has no effect.
+- A viewer's photo visibility set is **empty**, and `canSeePhoto` returns true
+  only for the owner, so `/api/photos/[id]/file` 404s for everyone else.
+- The family snapshot does not query weight or photos at all — there is no
+  data for a page to render by mistake.
+- The migration switches existing grants off, so the stored state agrees with
+  the rule instead of merely being overridden by it.
+
+What supporters *can* see is what someone chose to share: challenge
+participation and day count, pact streaks, goblin progression, estimated
+savings, habits, activity, and personal updates.
+
+Sharing a win **outside** Fast Forward is different, and entirely the owner's
+call. The Share My Win studio draws graphics in the browser from data already
+on screen; it never uploads a photo, never mints a public URL, and never
+changes what anyone inside the app can see. Weight is excluded from every
+graphic unless the person ticks the box for that one export.
 
 ## The calorie estimate
 

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useToast } from '@/components/ui/Toast';
 import { Goblin, GOBLIN_STYLES, type GoblinStyle } from './Goblin';
 import { projectSavings, type PactPeriod } from '@/lib/pact-math';
+import type { PactDraft } from '@/lib/pact-draft';
 
 export type HabitPreset = {
   key: string;
@@ -14,45 +15,6 @@ export type HabitPreset = {
   icon: string;
   costly: boolean;
 };
-
-export type PactDraft = {
-  id?: string;
-  name: string;
-  habitKey: string;
-  goblinName: string;
-  goblinStyle: string;
-  motivation: string;
-  mode: 'ELIMINATE' | 'REDUCE';
-  startDate: string;
-  endDate: string;
-  limitAmount: string;
-  limitPeriod: PactPeriod;
-  baselineAmount: string;
-  baselinePeriod: PactPeriod;
-  costPerItem: string;
-  trackMoney: boolean;
-  shareWithSupporters: boolean;
-};
-
-export function emptyDraft(today: string): PactDraft {
-  return {
-    name: '',
-    habitKey: '',
-    goblinName: '',
-    goblinStyle: 'CUP',
-    motivation: '',
-    mode: 'ELIMINATE',
-    startDate: today,
-    endDate: '',
-    limitAmount: '',
-    limitPeriod: 'DAY',
-    baselineAmount: '',
-    baselinePeriod: 'DAY',
-    costPerItem: '',
-    trackMoney: false,
-    shareWithSupporters: false,
-  };
-}
 
 const money = (value: number) =>
   value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });

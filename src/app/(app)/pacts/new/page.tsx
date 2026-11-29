@@ -2,7 +2,8 @@ import { getParticipantContext } from '@/lib/context';
 import { HABIT_PRESETS } from '@/lib/pacts';
 import { todayKey } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
-import { PactForm, emptyDraft } from '@/components/pacts/PactForm';
+import { PactForm } from '@/components/pacts/PactForm';
+import { emptyDraft } from '@/lib/pact-draft';
 
 export const dynamic = 'force-dynamic';
 
