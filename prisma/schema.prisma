@@ -19,11 +19,22 @@ model User {
   passwordHash String
   name         String
   timezone     String      @default("America/Chicago")
-  /// OWNER accounts own health data and may write it. VIEWER accounts are
-  /// created by invitation and are read-only for every health module, forever.
+  /// DEPRECATED. Retained so no production column is dropped. Capabilities
+  /// below are the source of truth and were backfilled from this value.
   accountType  AccountType @default(OWNER)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+
+  /// Capabilities are independent and changeable: a supporter can become a
+  /// participant later without a new account or losing any relationship.
+  isParticipant Boolean @default(true)
+  isAdmin       Boolean @default(false)
+  isActive      Boolean @default(true)
+
+  /// Profile
+  avatarKey  String?
+  theme      String    @default("dark")
+  lastSeenAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   preference         UserPreference?
   notificationPref   NotificationPreference?
@@ -62,6 +73,33 @@ model User {
   invitesAccepted  FamilyInvite[]       @relation("InviteAcceptedBy")
   messagesReceived FamilyMessage[]      @relation("MessageOwner")
   messagesSent     FamilyMessage[]      @relation("MessageSender")
+
+  // Food
+  foodItems      FoodItem[]
+  foodLogEntries FoodLogEntry[]
+  savedMeals     SavedMeal[]
+  recipes        Recipe[]
+
+  // Challenges
+  challengesOwned      Challenge[]            @relation("ChallengeOwner")
+  challengeMemberships ChallengeParticipant[]
+
+  // Health modules
+  bloodPressureEntries BloodPressureEntry[]
+  sleepEntries         SleepEntry[]
+  glucoseEntries       GlucoseEntry[]
+  ketoneEntries        KetoneEntry[]
+
+  // Community
+  updatesPosted ParticipantUpdate[] @relation("UpdateAuthor")
+  reactions     Reaction[]
+  comments      Comment[]
+
+  // Access & admin
+  invitationsCreated  Invitation[]         @relation("InvitationCreatedBy")
+  invitationsAccepted Invitation[]         @relation("InvitationAcceptedBy")
+  passwordResets      PasswordResetToken[]
+  dashboardCards      DashboardCard[]
 }
 
 enum AccountType {
@@ -939,4 +977,378 @@ model PackWeightEntry {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, effectiveFrom])
+}
+
+// ============================================================ food & calories
+
+enum MealSlot {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+}
+
+/// A user's personal food library. Grows automatically as foods are logged, so
+/// no external nutrition API or paid database is needed.
+model FoodItem {
+  id          String  @id @default(cuid())
+  userId      String
+  name        String
+  brand       String?
+  /// Nutrition is per single serving.
+  calories    Float
+  servingSize String?
+  protein     Float?
+  carbs       Float?
+  fat         Float?
+  fiber       Float?
+  sodium      Float?
+
+  isFavorite   Boolean   @default(false)
+  useCount     Int       @default(0)
+  lastUsedAt   DateTime?
+  /// Shared copies record their origin so the original owner stays attributable.
+  sharedFromId String?
+  archived     Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logEntries  FoodLogEntry[]
+  mealItems   SavedMealItem[]
+  ingredients RecipeIngredient[]
+
+  @@index([userId, name])
+  @@index([userId, lastUsedAt])
+  @@index([userId, isFavorite])
+}
+
+/// One logged food on one day. Nutrition is denormalised onto the row so
+/// editing a library item never rewrites history.
+model FoodLogEntry {
+  id       String  @id @default(cuid())
+  userId   String
+  foodId   String?
+  recipeId String?
+
+  name     String
+  brand    String?
+  slot     MealSlot @default(SNACK)
+  servings Float    @default(1)
+
+  calories Float
+  protein  Float?
+  carbs    Float?
+  fat      Float?
+  fiber    Float?
+  sodium   Float?
+
+  /// Calendar day in the user's timezone.
+  date     DateTime @db.Date
+  loggedAt DateTime @default(now())
+  note     String?
+
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  food   FoodItem? @relation(fields: [foodId], references: [id], onDelete: SetNull)
+  recipe Recipe?   @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+
+  @@index([userId, date])
+  @@index([userId, date, slot])
+}
+
+model SavedMeal {
+  id           String    @id @default(cuid())
+  userId       String
+  name         String
+  slot         MealSlot?
+  notes        String?
+  sharedFromId String?
+  createdAt    DateTime  @default(now())
+
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items SavedMealItem[]
+
+  @@index([userId])
+}
+
+model SavedMealItem {
+  id       String @id @default(cuid())
+  mealId   String
+  foodId   String
+  servings Float  @default(1)
+
+  meal SavedMeal @relation(fields: [mealId], references: [id], onDelete: Cascade)
+  food FoodItem  @relation(fields: [foodId], references: [id], onDelete: Cascade)
+
+  @@index([mealId])
+}
+
+model Recipe {
+  id           String   @id @default(cuid())
+  userId       String
+  name         String
+  description  String?
+  servings     Float    @default(1)
+  sharedFromId String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ingredients RecipeIngredient[]
+  logEntries  FoodLogEntry[]
+
+  @@index([userId])
+}
+
+model RecipeIngredient {
+  id       String @id @default(cuid())
+  recipeId String
+  foodId   String
+  servings Float  @default(1)
+
+  recipe Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  food   FoodItem @relation(fields: [foodId], references: [id], onDelete: Cascade)
+
+  @@index([recipeId])
+}
+
+// ================================================================= challenges
+
+enum ChallengeStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+model Challenge {
+  id          String          @id @default(cuid())
+  ownerId     String
+  name        String
+  description String?
+  startDate   DateTime        @db.Date
+  endDate     DateTime        @db.Date
+  status      ChallengeStatus @default(ACTIVE)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  owner        User                   @relation("ChallengeOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  participants ChallengeParticipant[]
+
+  @@index([ownerId])
+  @@index([status])
+}
+
+/// Membership is deliberately separate from sharing: joining a challenge grants
+/// no access to anyone's private health data.
+model ChallengeParticipant {
+  id          String    @id @default(cuid())
+  challengeId String
+  userId      String
+  joinedAt    DateTime  @default(now())
+  /// Paused members keep their history and stop appearing in active summaries.
+  paused      Boolean   @default(false)
+  leftAt      DateTime?
+
+  /// Per-participant goals, overriding UserPreference for this challenge.
+  calorieGoal     Int?
+  proteinGoal     Int?
+  waterGoalMl     Float?
+  habitGoalPerDay Int?
+  startWeightKg   Float?
+  goalWeightKg    Float?
+
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, userId])
+  @@index([userId])
+}
+
+// ========================================================== health modules
+
+model BloodPressureEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  systolic  Int
+  diastolic Int
+  pulse     Int?
+  loggedAt  DateTime @default(now())
+  note      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, loggedAt])
+}
+
+model SleepEntry {
+  id        String    @id @default(cuid())
+  userId    String
+  /// Calendar day the sleep is attributed to (the morning you woke up).
+  date      DateTime  @db.Date
+  bedtime   DateTime?
+  wakeTime  DateTime?
+  minutes   Int
+  quality   Int?
+  note      String?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId, date])
+}
+
+model GlucoseEntry {
+  id       String   @id @default(cuid())
+  userId   String
+  /// Stored as mg/dL; mmol/L is a display conversion.
+  mgdl     Float
+  context  String?
+  loggedAt DateTime @default(now())
+  note     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, loggedAt])
+}
+
+model KetoneEntry {
+  id       String   @id @default(cuid())
+  userId   String
+  /// Blood ketones in mmol/L.
+  mmol     Float
+  method   String?
+  loggedAt DateTime @default(now())
+  note     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, loggedAt])
+}
+
+// ================================================================= community
+
+enum UpdateVisibility {
+  SUPPORTERS
+  PARTICIPANTS
+  EVERYONE
+}
+
+/// A manual post a participant publishes to the people who follow them.
+model ParticipantUpdate {
+  id         String           @id @default(cuid())
+  authorId   String
+  body       String
+  visibility UpdateVisibility @default(SUPPORTERS)
+  photoId    String?
+  createdAt  DateTime         @default(now())
+
+  author    User       @relation("UpdateAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  reactions Reaction[]
+  comments  Comment[]
+
+  @@index([authorId, createdAt])
+}
+
+model Reaction {
+  id        String   @id @default(cuid())
+  userId    String
+  updateId  String
+  emoji     String   @default("👏")
+  createdAt DateTime @default(now())
+
+  user   User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  update ParticipantUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, updateId, emoji])
+  @@index([updateId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  userId    String
+  updateId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  user   User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  update ParticipantUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
+
+  @@index([updateId, createdAt])
+}
+
+// ====================================================== access & admin
+
+enum InvitationKind {
+  PARTICIPANT
+  SUPPORTER
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+  EXPIRED
+}
+
+/// Replaces open registration. Covers both brand-new accounts and invitations
+/// sent to people who already have one (who accept or decline in-app).
+model Invitation {
+  id          String           @id @default(cuid())
+  createdById String
+  kind        InvitationKind
+  status      InvitationStatus @default(PENDING)
+
+  /// Only the hash is stored; the raw code is shown once at creation.
+  tokenHash String  @unique
+  name      String
+  email     String?
+
+  /// Set when inviting someone who already has an account.
+  targetUserId String?
+  /// Optional: auto-link as a supporter of this participant on acceptance.
+  linkToUserId String?
+  /// Optional: auto-join this challenge on acceptance.
+  challengeId  String?
+  /// Modules to grant on acceptance, so defaults are not silently widened.
+  grantModules String[] @default([])
+
+  expiresAt    DateTime
+  acceptedAt   DateTime?
+  acceptedById String?
+  createdAt    DateTime  @default(now())
+
+  createdBy  User  @relation("InvitationCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  acceptedBy User? @relation("InvitationAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@index([createdById])
+  @@index([targetUserId, status])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Per-user dashboard layout: which cards show and in what order.
+model DashboardCard {
+  id        String  @id @default(cuid())
+  userId    String
+  cardKey   String
+  visible   Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cardKey])
 }
