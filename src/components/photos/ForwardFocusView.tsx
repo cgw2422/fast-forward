@@ -17,6 +17,8 @@ export type Photo = {
   when: string;
   dateKey: string;
   weight: number | null;
+  /** "Day 13" when the photo falls inside a challenge. */
+  dayLabel: string | null;
 };
 
 const ANGLES = ['FRONT', 'SIDE', 'BACK', 'CUSTOM'] as const;
@@ -66,11 +68,13 @@ export function ForwardFocusView({
   weightUnit,
   nowInput,
   suggestedWeight,
+  challengeName,
 }: {
   photos: Photo[];
   weightUnit: WeightUnit;
   nowInput: string;
   suggestedWeight: number | null;
+  challengeName: string | null;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -82,6 +86,9 @@ export function ForwardFocusView({
   const [editing, setEditing] = useState<Photo | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [showGuide, setShowGuide] = useState(true);
+  const [collageBusy, setCollageBusy] = useState(false);
   const [form, setForm] = useState({
     angle: 'FRONT',
     customAngle: '',
@@ -109,6 +116,111 @@ export function ForwardFocusView({
     return Array.from(map.entries());
   }, [visible]);
 
+  const ghost = useMemo(
+    () => photos.find((p) => p.angle === form.angle) ?? null,
+    [photos, form.angle]
+  );
+
+  /**
+   * Draws the chosen photos onto one canvas and hands back a PNG. Done in the
+   * browser so no image ever leaves the device to make a collage.
+   */
+  async function downloadCollage() {
+    const chosen = (filter === 'ALL' ? photos : visible).filter((p) => p.dayLabel !== null || true);
+    if (chosen.length < 2) {
+      toast('Two photos or more to build a collage', 'error');
+      return;
+    }
+    // Oldest first, and at most six so the result stays readable.
+    const ordered = [...chosen].reverse();
+    const picks =
+      ordered.length <= 6
+        ? ordered
+        : [
+            ordered[0]!,
+            ...Array.from({ length: 4 }, (_, i) =>
+              ordered[Math.round(((i + 1) * (ordered.length - 1)) / 5)]!
+            ),
+            ordered[ordered.length - 1]!,
+          ];
+
+    setCollageBusy(true);
+    try {
+      const images = await Promise.all(
+        picks.map(
+          (photo) =>
+            new Promise<HTMLImageElement>((resolve, reject) => {
+              const img = new Image();
+              img.onload = () => resolve(img);
+              img.onerror = () => reject(new Error('Could not load a photo'));
+              img.src = `/api/photos/${photo.id}/file`;
+            })
+        )
+      );
+
+      const cell = 600;
+      const label = 96;
+      const columns = Math.min(3, images.length);
+      const rows = Math.ceil(images.length / columns);
+      const canvas = document.createElement('canvas');
+      canvas.width = columns * cell;
+      canvas.height = rows * (cell + label) + label;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Canvas unavailable');
+
+      context.fillStyle = '#101828';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#F7F6F1';
+      context.font = 'bold 44px system-ui, sans-serif';
+      context.textAlign = 'center';
+      context.fillText(challengeName ?? 'Fast Forward', canvas.width / 2, 60);
+
+      images.forEach((img, index) => {
+        const column = index % columns;
+        const row = Math.floor(index / columns);
+        const x = column * cell;
+        const y = label + row * (cell + label);
+
+        // Cover-fit so every cell is the same size regardless of aspect ratio.
+        const scale = Math.max(cell / img.width, cell / img.height);
+        const width = img.width * scale;
+        const height = img.height * scale;
+        context.save();
+        context.beginPath();
+        context.rect(x, y, cell, cell);
+        context.clip();
+        context.drawImage(img, x + (cell - width) / 2, y + (cell - height) / 2, width, height);
+        context.restore();
+
+        const photo = picks[index]!;
+        context.fillStyle = '#C7F43D';
+        context.font = 'bold 30px system-ui, sans-serif';
+        context.fillText(photo.dayLabel ?? photo.when, x + cell / 2, y + cell + 42);
+        context.fillStyle = '#667085';
+        context.font = '24px system-ui, sans-serif';
+        context.fillText(
+          photo.weight !== null ? `${photo.weight} ${weightLabel(weightUnit)}` : photo.when,
+          x + cell / 2,
+          y + cell + 76
+        );
+      });
+
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('Could not build the image');
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'fast-forward-progress.png';
+      anchor.click();
+      URL.revokeObjectURL(url);
+      toast('Collage saved to your downloads');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not build the collage', 'error');
+    } finally {
+      setCollageBusy(false);
+    }
+  }
+
   async function upload() {
     if (!pendingFile) return;
     setBusy(true);
@@ -130,6 +242,8 @@ export function ForwardFocusView({
 
       toast('Photo saved');
       setPendingFile(null);
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      setPreviewUrl(null);
       setUploadOpen(false);
       setForm({ ...form, notes: '', isMilestone: false });
       router.refresh();
@@ -176,6 +290,7 @@ export function ForwardFocusView({
           const file = e.target.files?.[0];
           if (!file) return;
           setPendingFile(file);
+          setPreviewUrl(URL.createObjectURL(file));
           setUploadOpen(true);
           e.target.value = '';
         }}
@@ -207,6 +322,25 @@ export function ForwardFocusView({
           ))}
         </div>
       )}
+
+      {photos.length >= 2 ? (
+        <button
+          type="button"
+          onClick={downloadCollage}
+          disabled={collageBusy}
+          className="ff-card ff-pressable flex w-full items-center gap-3 text-left"
+        >
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-midnight text-base">🖼</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-cream">
+              {collageBusy ? 'Building…' : 'Download a collage'}
+            </span>
+            <span className="block text-[11px] text-slate">
+              Built on your device and saved to your downloads — nothing is uploaded or shared.
+            </span>
+          </span>
+        </button>
+      ) : null}
 
       <button onClick={() => fileInput.current?.click()} className="ff-btn-primary w-full py-4 text-base">
         + Add photo
@@ -241,7 +375,10 @@ export function ForwardFocusView({
                   {photo.isFavorite ? <span className="text-[9px]">★</span> : null}
                   {photo.isMilestone ? <span className="text-[9px]">🏆</span> : null}
                 </div>
-                <div className="text-[9px] text-slate/70">{VISIBILITY_LABEL[photo.visibility]}</div>
+                <div className="text-[9px] text-slate/70">
+                  {photo.dayLabel ? `${photo.dayLabel} · ` : ''}
+                  {VISIBILITY_LABEL[photo.visibility]}
+                </div>
               </button>
             ))}
           </div>
@@ -254,10 +391,61 @@ export function ForwardFocusView({
         onClose={() => {
           setUploadOpen(false);
           setPendingFile(null);
+          if (previewUrl) URL.revokeObjectURL(previewUrl);
+          setPreviewUrl(null);
         }}
         title="New progress photo"
       >
         <div className="space-y-3">
+          {previewUrl ? (
+            <div>
+              <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-midnight">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={previewUrl} alt="The photo you just took" className="block w-full" />
+                {showGuide && ghost ? (
+                  /* The last photo at this angle, ghosted on top, so you can
+                     line up the same stance, distance and framing. */
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={`/api/photos/${ghost.id}/file`}
+                    alt=""
+                    aria-hidden
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40 mix-blend-screen"
+                  />
+                ) : null}
+                {showGuide ? (
+                  <div className="pointer-events-none absolute inset-0">
+                    <div className="absolute inset-y-0 left-1/3 w-px bg-lime/30" />
+                    <div className="absolute inset-y-0 left-2/3 w-px bg-lime/30" />
+                    <div className="absolute inset-x-0 top-1/3 h-px bg-lime/30" />
+                    <div className="absolute inset-x-0 top-2/3 h-px bg-lime/30" />
+                  </div>
+                ) : null}
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="text-[11px] leading-relaxed text-slate">
+                  {ghost
+                    ? 'Your last photo at this angle is ghosted on top — match the framing and the comparison does the rest.'
+                    : 'Grid lines to help you centre the shot.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowGuide((v) => !v)}
+                  className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-slate transition hover:text-cream"
+                >
+                  {showGuide ? 'Hide guide' : 'Show guide'}
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                className="ff-btn-ghost mt-1 w-full py-2 text-xs"
+              >
+                Retake
+              </button>
+            </div>
+          ) : null}
+
           <div>
             <label className="ff-label mb-2 block">Angle</label>
             <div className="grid grid-cols-4 gap-2">

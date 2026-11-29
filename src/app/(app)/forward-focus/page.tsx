@@ -4,6 +4,7 @@ import { getParticipantContext } from '@/lib/context';
 import { formatDate, localDateTimeInputValue } from '@/lib/dates';
 import { kgToDisplay } from '@/lib/units';
 import { PageHeader } from '@/components/PageHeader';
+import { getActiveChallenge, challengeDayFor } from '@/lib/challenge';
 import { ForwardFocusView } from '@/components/photos/ForwardFocusView';
 
 export const dynamic = 'force-dynamic';
@@ -11,14 +12,23 @@ export const dynamic = 'force-dynamic';
 export default async function ForwardFocusPage() {
   const ctx = await getParticipantContext();
 
-  const [photos, latestWeight] = await Promise.all([
+  const [photos, latestWeight, membership] = await Promise.all([
     prisma.progressPhoto.findMany({
       where: { userId: ctx.user.id },
       orderBy: { capturedAt: 'desc' },
       take: 300,
     }),
     prisma.weightEntry.findFirst({ where: { userId: ctx.user.id }, orderBy: { loggedAt: 'desc' } }),
+    getActiveChallenge(ctx.user.id),
   ]);
+
+  // Day numbers make a sequence of photos legible at a glance; without a
+  // challenge there is nothing to count from, so the label is simply absent.
+  const dayLabelFor = (capturedAt: Date): string | null => {
+    if (!membership) return null;
+    const day = challengeDayFor(membership.challenge, capturedAt);
+    return day === null ? null : `Day ${day}`;
+  };
 
   return (
     <>
@@ -51,7 +61,9 @@ export default async function ForwardFocusPage() {
           when: formatDate(p.capturedAt, ctx.timezone, 'MMM d, yyyy'),
           dateKey: formatDate(p.capturedAt, ctx.timezone, 'yyyy-MM-dd'),
           weight: p.weightKg !== null ? Number(kgToDisplay(p.weightKg, ctx.prefs.weightUnit).toFixed(1)) : null,
+          dayLabel: dayLabelFor(p.capturedAt),
         }))}
+        challengeName={membership?.challenge.name ?? null}
       />
     </>
   );
