@@ -1,12 +1,77 @@
 # Fast Forward — Platform Upgrade Report
 
 **Branch:** `claude/fast-forward-pwa-vg6063` → merged fast-forward into `main`
-**Head commit:** `c2db9b9`
-**Scope:** 15 commits, 131 files, +11,998 / −582 lines
+**Head commit:** `48407a7`
+**Scope:** 18 commits, 146 files, +15,786 / −593 lines
 
 ---
 
 ## 1. What was implemented
+
+### Personalised first-time setup
+
+An eight-screen wizard that runs the first time anyone signs in, and for every
+existing account that has not been through this version — with their current
+answers already filled in, never overwritten.
+
+1. **Welcome** — profile picture, what to call them, and whether they are here
+   to track, to support, or both. Supporters get a three-screen path that skips
+   health setup entirely.
+2. **About you** — year of birth, height, weight, activity level, units, and
+   the sex term the energy equation needs, which is skippable and explained as
+   a calculation input rather than a question about identity.
+3. **Goals** — ten to choose from, multi-select. Choosing weight loss opens
+   starting weight, goal weight, an optional target date and a pace, with the
+   total spelled out and the 90-day challenge kept visibly separate from the
+   long-term goal.
+4. **Calories** — the estimate, in full (see below).
+5. **What to track** — 31 modules in five groups, every one optional.
+6. **Daily targets** — only the ones their modules make relevant, with
+   suggestions derived from their weight.
+7. **Sharing and reminders** — nine granular sharing switches, all off by
+   default; reminder time and quiet hours; any invitation waiting for them, with
+   one tap to accept; and an option to invite a supporter there and then.
+8. **Summary** — everything they chose, then **Finish setup**.
+
+Progress autosaves on a debounce, so leaving mid-question loses nothing, and
+the wizard resumes exactly where it stopped. Completion is written **last**:
+if any step of applying the answers fails, the draft survives and they are not
+dropped into a half-configured app that believes it is finished. Setup can be
+re-run from **Profile → Run setup again**.
+
+### The calorie recommendation
+
+Resting energy from Mifflin-St Jeor, scaled by activity level for daily
+expenditure, with the deficit taken from there. The screen shows resting
+energy, maintenance, the suggested target, the weekly change it implies, and
+how it was worked out.
+
+Three guards apply in order, each explained on screen when it bites: the
+weekly rate is capped at about 1 lb, the deficit may not exceed a quarter of
+maintenance, and absolute floors hold at 1,200 kcal (female) and 1,500 kcal
+(male). No number at all is offered when age, height, weight or the metabolic
+sex term is missing, or for anyone under 18 or pregnant or breastfeeding —
+they are pointed to a clinician and can still set their own target. A goal
+that will not fit the time asked for is answered with a longer timeline, never
+a lower target, and the explanation states that fasting is not a way to hit a
+calorie number.
+
+Four ways to finish: accept the estimate, type your own (the 1,600 the
+challenge suggests, for instance), use one from a healthcare professional, or
+skip calorie tracking altogether. **Targets are never lowered automatically** —
+drift surfaces as an offer on the goals screen that waits to be accepted, and
+a clinician's number is never recalculated at all.
+
+### Tracking modules, and making them mean something
+
+31 modules across Nutrition, Body progress, Fitness & activity, Health &
+wellness and Personal development — including the macros as separate switches,
+resting heart rate, mood, energy, journaling, prayer and Bible reading.
+
+The choice is enforced, not decorative. It controls the dashboard cards, the
+Log hub, the quick-log buttons, which reminders may fire, the progress charts,
+the report lines, and which questions the daily check-in asks. Switching a
+module off hides the feature everywhere and keeps every row already logged.
 
 ### Accounts and roles
 Permanent account types are gone. An account now carries three independent,
@@ -165,6 +230,7 @@ recent backup exists before the deploy finishes rolling out.**
 | `/admin` | Administration dashboard |
 | `/invitations` | Accept or decline invitations sent to your account |
 | `/settings/dashboard` | Reorder and hide dashboard cards |
+| `/welcome` | The setup wizard (also `/welcome?again=1` to re-run it) |
 
 Plus `error.tsx` and `not-found.tsx` boundaries so a failure keeps you inside
 the app instead of showing a blank screen.
@@ -207,7 +273,8 @@ the app instead of showing a blank screen.
 | `tests/food.test.ts` | 17 checks pass |
 | `tests/progress.test.ts` | 15 checks pass (new) |
 | `tests/authz.test.ts` | 31 checks pass |
-| `tests/authz-http.test.ts` | **74 checks pass** (was 39) |
+| `tests/energy.test.ts` | 43 checks pass (new) |
+| `tests/authz-http.test.ts` | **85 checks pass** (was 39) |
 
 Beyond the suites, exercised against a running server with a real browser:
 
@@ -226,6 +293,14 @@ Beyond the suites, exercised against a running server with a real browser:
 - Account deletion: wrong password → 403, wrong confirmation → 422, correct →
   account gone and the session dead.
 - Light and dark themes on Today, Progress and Settings.
+- The whole setup wizard, both paths: a participant through all eight screens,
+  a supporter through three.
+- Leaving setup mid-question, closing the browser, signing in again, and
+  finding the answer still there on the screen where it was typed.
+- Ticking “I am under 18” and “I am pregnant or breastfeeding” removes the
+  suggested number, explains why, and still offers a manual target.
+- After setup: the modules switched off are gone from Today, the Log hub and
+  the check-in, and the ones switched on are present.
 
 ### Bugs this testing found and fixed
 
@@ -248,6 +323,11 @@ Beyond the suites, exercised against a running server with a real browser:
    path began with `/data` — true on Railway whether or not a Volume is
    attached, which is exactly the case where photos are lost.
 8. **A non-member probing a challenge got a 403**, confirming it existed.
+9. **Setup marked itself complete before applying the answers**, so a failure
+   part-way through left an account that believed it was configured and was
+   not. Completion is now the last write.
+10. **Sharing switches mapped to module names that do not exist**, which threw
+    on finishing setup; they now map to the real `FamilyModule` values.
 
 ---
 
@@ -316,6 +396,16 @@ the repository.
     link means sending a new one. That is the security property working.
 12. **Challenge day is visible to supporters** without a module permission. It
     is common knowledge among everyone in the challenge.
+13. **Prayer and Bible reading are modules that create habits.** Switching
+    either on seeds a habit in Tiny Wins rather than building a parallel
+    tracking system beside the one that already works.
+14. **Resting heart rate is stored as a measurement**, so it inherits the
+    existing history and charts, but it has its own module and its own screen.
+15. **Setup applies sharing to every current relationship at once**, which is
+    the only sensible reading of a single switch at setup time. Per-person
+    control stays where it was, in Settings, and the wizard says so.
+16. **Macros are separate modules.** Someone can count protein without being
+    shown carbs, fat, fibre and sodium they never asked for.
 
 ---
 
@@ -390,3 +480,6 @@ is available from day one under **Progress → Reports → Challenge**.
 4. Confirm your dad's and his wife's accounts exist, are listed as Supporters
    (they were read-only viewers before), and invite them to participate when
    they are ready.
+5. You will be taken through setup on your next sign-in — your existing name,
+   units, goals and module choices are already filled in, so it is mostly
+   confirming and choosing a calorie target.
