@@ -9,14 +9,30 @@ type Ratings = {
   hunger: number | null;
   sleep: number | null;
   mood: number | null;
+  stress: number | null;
+  wellbeing: number | null;
+  symptoms: string;
+  wins: string;
+  struggles: string;
+  journal: string;
   notes: string;
 };
 
-const SCALES: { key: keyof Omit<Ratings, 'notes'>; label: string; low: string; high: string; icon: string }[] = [
+type ScaleKey = 'energy' | 'hunger' | 'sleep' | 'mood' | 'stress' | 'wellbeing';
+
+const SCALES: { key: ScaleKey; label: string; low: string; high: string; icon: string }[] = [
   { key: 'energy', label: 'Energy', low: 'Wiped', high: 'Charged', icon: '⚡' },
-  { key: 'hunger', label: 'Hunger', low: 'None', high: 'Ravenous', icon: '🍽' },
-  { key: 'sleep', label: 'Sleep', low: 'Rough', high: 'Great', icon: '😴' },
   { key: 'mood', label: 'Mood', low: 'Low', high: 'Good', icon: '🙂' },
+  { key: 'hunger', label: 'Hunger', low: 'None', high: 'Ravenous', icon: '🍽' },
+  { key: 'sleep', label: 'Sleep quality', low: 'Rough', high: 'Great', icon: '😴' },
+  { key: 'stress', label: 'Stress', low: 'Calm', high: 'Frazzled', icon: '🌪' },
+  { key: 'wellbeing', label: 'Overall', low: 'Rough day', high: 'Great day', icon: '✨' },
+];
+
+const TEXT_FIELDS: { key: 'wins' | 'struggles' | 'symptoms'; label: string; placeholder: string }[] = [
+  { key: 'wins', label: 'What went well', placeholder: 'One thing you got right today.' },
+  { key: 'struggles', label: 'What was hard', placeholder: 'Worth naming, not worth dwelling on.' },
+  { key: 'symptoms', label: 'Symptoms', placeholder: 'Anything physical worth tracking.' },
 ];
 
 export function CheckInView({
@@ -44,7 +60,14 @@ export function CheckInView({
     const response = await fetch('/api/checkin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...values, notes: values.notes || null }),
+      body: JSON.stringify({
+        ...values,
+        symptoms: values.symptoms || null,
+        wins: values.wins || null,
+        struggles: values.struggles || null,
+        journal: values.journal || null,
+        notes: values.notes || null,
+      }),
     });
     setBusy(false);
     if (response.ok) {
@@ -89,14 +112,32 @@ export function CheckInView({
         </div>
       ))}
 
-      <div className="ff-card">
-        <label className="ff-label mb-2 block">Notes</label>
+      {TEXT_FIELDS.map((field) => (
+        <div key={field.key} className="ff-card">
+          <label className="ff-label mb-2 block">{field.label}</label>
+          <textarea
+            className="ff-input min-h-[4.5rem] resize-none"
+            placeholder={field.placeholder}
+            value={values[field.key]}
+            onChange={(e) => setValues({ ...values, [field.key]: e.target.value })}
+          />
+        </div>
+      ))}
+
+      <div className="ff-card border-electric/20">
+        <div className="mb-2 flex items-center gap-2">
+          <span className="text-base">🔒</span>
+          <label className="ff-label text-electric">Private journal</label>
+        </div>
         <textarea
-          className="ff-input min-h-[6rem] resize-none"
-          placeholder="Anything worth remembering about today."
-          value={values.notes}
-          onChange={(e) => setValues({ ...values, notes: e.target.value })}
+          className="ff-input min-h-[8rem] resize-none"
+          placeholder="Just for you."
+          value={values.journal}
+          onChange={(e) => setValues({ ...values, journal: e.target.value })}
         />
+        <p className="mt-2 text-[11px] text-slate">
+          Never shared with family or supporters, whatever else you share.
+        </p>
       </div>
 
       <button disabled={busy} onClick={save} className="ff-btn-primary w-full py-4 text-base">

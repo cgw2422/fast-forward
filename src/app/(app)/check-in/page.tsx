@@ -28,6 +28,12 @@ export default async function CheckInPage() {
           hunger: today?.hunger ?? null,
           sleep: today?.sleep ?? null,
           mood: today?.mood ?? null,
+          stress: today?.stress ?? null,
+          wellbeing: today?.wellbeing ?? null,
+          symptoms: today?.symptoms ?? '',
+          wins: today?.wins ?? '',
+          struggles: today?.struggles ?? '',
+          journal: today?.journal ?? '',
           notes: today?.notes ?? '',
         }}
         recent={recent.map((r) => ({

@@ -13,6 +13,12 @@ const schema = z.object({
   hunger: rating,
   sleep: rating,
   mood: rating,
+  stress: rating,
+  wellbeing: rating,
+  symptoms: z.string().max(1000).nullable().optional(),
+  wins: z.string().max(1000).nullable().optional(),
+  struggles: z.string().max(1000).nullable().optional(),
+  journal: z.string().max(10000).nullable().optional(),
   notes: z.string().max(2000).nullable().optional(),
 });
 
@@ -23,21 +29,40 @@ export async function POST(request: Request) {
   return handler(async () => {
     const ctx = await getContext();
     const date = parsed.data.date ? new Date(`${parsed.data.date}T00:00:00.000Z`) : todayKey(ctx.timezone);
-    const { energy, hunger, sleep, mood, notes } = parsed.data;
+    const { energy, hunger, sleep, mood, stress, wellbeing, symptoms, wins, struggles, journal, notes } =
+      parsed.data;
 
     const entry = await prisma.dailyCheckIn.upsert({
       where: { userId_date: { userId: ctx.user.id, date } },
-      update: { energy, hunger, sleep, mood, notes },
-      create: { userId: ctx.user.id, date, energy, hunger, sleep, mood, notes },
+      update: { energy, hunger, sleep, mood, stress, wellbeing, symptoms, wins, struggles, journal, notes },
+      create: {
+        userId: ctx.user.id,
+        date,
+        energy,
+        hunger,
+        sleep,
+        mood,
+        stress,
+        wellbeing,
+        symptoms,
+        wins,
+        struggles,
+        journal,
+        notes,
+      },
     });
 
     // Replace rather than append, so editing today's check-in doesn't stack rows.
     await removeTimelineFor('CHECKIN', entry.id);
+    // Ratings only. Journal, symptoms and free text stay out of the timeline,
+    // which is surfaced to viewers when the Timeline module is shared.
     const parts = [
       energy ? `Energy ${energy}/5` : null,
       hunger ? `Hunger ${hunger}/5` : null,
       sleep ? `Sleep ${sleep}/5` : null,
       mood ? `Mood ${mood}/5` : null,
+      stress ? `Stress ${stress}/5` : null,
+      wellbeing ? `Well-being ${wellbeing}/5` : null,
     ].filter(Boolean);
 
     await logTimeline({
