@@ -50,6 +50,7 @@ export default async function NotificationSettingsPage() {
           weighInTime: pref.weighInTime,
           photoReminderEnabled: pref.photoReminderEnabled,
           weeklyReportEnabled: pref.weeklyReportEnabled,
+          weeklyRecapEnabled: pref.weeklyRecapEnabled,
           checkInEnabled: pref.checkInEnabled,
           checkInTime: pref.checkInTime,
           challengeMilestonesEnabled: pref.challengeMilestonesEnabled,

@@ -76,7 +76,7 @@ export function InvitationList({ invitations }: { invitations: Invitation[] }) {
                   Nothing yet — {invitation.from} chooses what to share afterwards.
                 </p>
               ) : (
-                <p className="text-[12px] leading-relaxed text-cream/85">
+                <p className="text-[12px] leading-relaxed text-cream">
                   {invitation.grants.map((g) => MODULE_LABELS[g] ?? g).join(' · ')}
                 </p>
               )}

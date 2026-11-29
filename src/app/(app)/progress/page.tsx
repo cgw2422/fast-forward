@@ -8,6 +8,9 @@ import { kgToDisplay, mlToDisplay, volumeLabel, weightLabel } from '@/lib/units'
 import { hadActivity, heatLevel, scoreTrackedDay, streaks } from '@/lib/day-score';
 import { weightStats } from '@/lib/weight-math';
 import { ProgressDashboard } from '@/components/progress/ProgressDashboard';
+import { lastCompleteWeek, weekLabel } from '@/lib/recap-week';
+import { ymd } from '@/lib/dates';
+import type { Recap } from '@/lib/recap';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +35,7 @@ export default async function ProgressPage() {
     fasting: moduleOn(ctx, 'FASTING'),
   };
 
-  const [summary, pacts, achievements, photoCount, latestPhoto, allWeights] = await Promise.all([
+  const [summary, pacts, achievements, photoCount, latestPhoto, allWeights, recaps] = await Promise.all([
     getProgressSummary(ctx, WINDOW_DAYS),
     enabled.pacts ? listPacts(ctx.user.id, ctx.timezone) : Promise.resolve(null),
     prisma.achievement.findMany({
@@ -61,7 +64,34 @@ export default async function ProgressPage() {
           take: 2000,
         })
       : Promise.resolve([]),
+    prisma.weeklyRecap.findMany({
+      where: { userId: ctx.user.id },
+      orderBy: { weekStart: 'desc' },
+      take: 12,
+      select: { weekStart: true, data: true, seenAt: true, intention: true },
+    }),
   ]);
+
+  const todayIso = ymd(new Date(), ctx.timezone);
+  const newestWeek = lastCompleteWeek(todayIso);
+  const recapList = recaps.map((row) => {
+    const iso = row.weekStart.toISOString().slice(0, 10);
+    const data = row.data as unknown as Recap | null;
+    return {
+      weekStart: iso,
+      label: weekLabel(iso),
+      headline: data?.headline ?? 'Your week',
+      activeDays: data?.activeDays ?? 0,
+      votePercent:
+        data?.sections.find((section) => section.kind === 'votes')?.kind === 'votes'
+          ? ((data.sections.find((section) => section.kind === 'votes') as { data: { percent: number | null } })
+              .data.percent ?? null)
+          : null,
+      unread: !row.seenAt,
+      intention: row.intention,
+      isNewest: iso === newestWeek,
+    };
+  });
 
   const goals = {
     calorieGoal: summary.calorieGoal,
@@ -180,6 +210,7 @@ export default async function ProgressPage() {
           category: item.category,
           when: formatDate(item.unlockedAt, ctx.timezone, 'MMM d, yyyy'),
         }))}
+        recaps={recapList}
         photos={{
           count: photoCount,
           latest: latestPhoto ? formatDate(latestPhoto.capturedAt, ctx.timezone, 'MMM d, yyyy') : null,

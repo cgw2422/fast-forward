@@ -76,7 +76,7 @@ export function RefeedView({
   return (
     <div className="animate-fade-up space-y-4 pt-2">
       <div className="rounded-2xl border border-electric/25 bg-electric/[0.07] p-4">
-        <p className="text-[13px] leading-relaxed text-cream/85">{FAST_COPY.refeedNotice}</p>
+        <p className="text-[13px] leading-relaxed text-cream">{FAST_COPY.refeedNotice}</p>
       </div>
 
       <form onSubmit={submit} className="ff-card space-y-3">
@@ -173,7 +173,7 @@ export function RefeedView({
                   {entry.water !== null ? <span>{entry.water} {volumeLabel(volumeUnit)} water</span> : null}
                   {entry.weight !== null ? <span>{entry.weight.toFixed(1)} {weightLabel(weightUnit)}</span> : null}
                 </div>
-                {entry.symptoms ? <div className="mt-1 text-xs text-cream/70">{entry.symptoms}</div> : null}
+                {entry.symptoms ? <div className="mt-1 text-xs text-cream/90">{entry.symptoms}</div> : null}
                 {entry.notes ? <div className="mt-0.5 text-xs italic text-slate">{entry.notes}</div> : null}
               </li>
             ))}

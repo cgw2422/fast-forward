@@ -85,7 +85,7 @@ export function StatRing({
   value: number;
   label: string;
   primary: string;
-  secondary?: string;
+  secondary?: string | null;
   category?: CategoryKey;
   size?: number;
   stroke?: number;
@@ -473,5 +473,93 @@ export function StatTile({
       <div className={`mt-0.5 text-lg font-extrabold tabular-nums leading-tight ${colour}`}>{value}</div>
       {hint ? <div className="text-[10px] leading-snug text-slate">{hint}</div> : null}
     </div>
+  );
+}
+
+/* ------------------------------------------------------------ sparkline */
+
+/**
+ * A few weeks of a tracker in the space of a line of text.
+ *
+ * Nulls are real gaps and are drawn as gaps, not bridged — a flat line across
+ * a week nobody logged would be a lie. With fewer than two real points there
+ * is nothing to draw and the component renders nothing at all, which is why
+ * it never invents history.
+ */
+export function Sparkline({
+  values,
+  category = 'habits',
+  width = 72,
+  height = 20,
+  className = '',
+}: {
+  values: (number | null)[];
+  category?: CategoryKey;
+  width?: number;
+  height?: number;
+  className?: string;
+}) {
+  const real = values.filter((value): value is number => value !== null);
+  if (real.length < 2) return null;
+
+  const min = Math.min(...real);
+  const max = Math.max(...real);
+  const span = max - min || 1;
+  const step = values.length > 1 ? width / (values.length - 1) : width;
+  const pad = 1.5;
+  const usable = height - pad * 2;
+
+  // One path per unbroken run, so a gap stays a gap.
+  const runs: string[] = [];
+  let current: string[] = [];
+  values.forEach((value, index) => {
+    if (value === null) {
+      if (current.length > 1) runs.push(current.join(' '));
+      current = [];
+      return;
+    }
+    const x = index * step;
+    const y = pad + usable - ((value - min) / span) * usable;
+    current.push(`${current.length === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`);
+  });
+  if (current.length > 1) runs.push(current.join(' '));
+  if (runs.length === 0) return null;
+
+  let lastIndex = -1;
+  for (let i = values.length - 1; i >= 0; i -= 1) {
+    if (values[i] !== null) {
+      lastIndex = i;
+      break;
+    }
+  }
+  const lastValue = values[lastIndex] as number;
+
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      className={`overflow-visible ${className}`}
+      aria-hidden
+    >
+      {runs.map((run) => (
+        <path
+          key={run}
+          d={run}
+          fill="none"
+          stroke={CATEGORY[category]}
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity={0.85}
+        />
+      ))}
+      <circle
+        cx={lastIndex * step}
+        cy={pad + usable - ((lastValue - min) / span) * usable}
+        r={2}
+        fill={CATEGORY[category]}
+      />
+    </svg>
   );
 }

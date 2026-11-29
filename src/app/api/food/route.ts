@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
+import { syncAutoVotesQuietly } from '@/lib/habit-sync';
 import { handler, fail } from '@/lib/api';
 import { NotFoundError } from '@/lib/authz';
 import { logTimeline, removeTimelineFor } from '@/lib/timeline';
@@ -88,6 +89,12 @@ export async function POST(request: Request) {
         title: meal.name,
         detail: `${Math.round(created.reduce((s, e) => s + e.calories, 0))} cal · ${meal.items.length} items`,
         refId: created[0]?.id ?? meal.id,
+      });
+      await syncAutoVotesQuietly({
+        userId: ctx.user.id,
+        timezone: ctx.timezone,
+        source: 'FOOD',
+        when: date,
       });
       const achievement = await evaluateParticipation(ctx.user.id);
       return { ok: true, count: created.length, achievement };
@@ -179,6 +186,13 @@ export async function POST(request: Request) {
       refId: entry.id,
     });
 
+    await syncAutoVotesQuietly({
+      userId: ctx.user.id,
+      timezone: ctx.timezone,
+      source: 'FOOD',
+      when: date,
+    });
+
     const achievement = await evaluateParticipation(ctx.user.id);
     return { ok: true, entryId: entry.id, calories: Math.round(nutrition.calories), achievement };
   });
@@ -228,9 +242,21 @@ export async function DELETE(request: Request) {
   if (!id) return fail('Missing id');
   return handler(async () => {
     const ctx = await getContext();
+    const existing = await prisma.foodLogEntry.findFirst({
+      where: { id, userId: ctx.user.id },
+      select: { date: true },
+    });
     const deleted = await prisma.foodLogEntry.deleteMany({ where: { id, userId: ctx.user.id } });
     if (deleted.count === 0) throw new NotFoundError();
     await removeTimelineFor('FOOD', id);
+    if (existing) {
+      await syncAutoVotesQuietly({
+        userId: ctx.user.id,
+        timezone: ctx.timezone,
+        source: 'FOOD',
+        when: existing.date,
+      });
+    }
     return { ok: true };
   });
 }
@@ -259,6 +285,7 @@ export async function PUT(request: Request) {
     });
     if (source.length === 0) throw new Error('Nothing logged on that day to copy');
 
+    const target = new Date(`${toDate}T00:00:00.000Z`);
     await prisma.foodLogEntry.createMany({
       data: source.map((e) => ({
         userId: ctx.user.id,
@@ -268,14 +295,18 @@ export async function PUT(request: Request) {
         brand: e.brand,
         slot: e.slot,
         servings: e.servings,
-        calories: e.calories,
-        protein: e.protein,
-        carbs: e.carbs,
-        fat: e.fat,
-        fiber: e.fiber,
-        sodium: e.sodium,
-        date: new Date(`${toDate}T00:00:00.000Z`),
+        // Every nutrient, not just the macros: a copied day should be the
+        // same day, micronutrients and all.
+        ...pickNutrition(e),
+        date: target,
       })),
+    });
+
+    await syncAutoVotesQuietly({
+      userId: ctx.user.id,
+      timezone: ctx.timezone,
+      source: 'FOOD',
+      when: target,
     });
 
     return { ok: true, copied: source.length };

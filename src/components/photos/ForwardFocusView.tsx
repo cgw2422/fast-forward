@@ -303,7 +303,7 @@ export function ForwardFocusView({
           <p className="mx-auto mt-2 max-w-[19rem] text-[13px] leading-relaxed text-slate">
             You may not love taking it today, but someday you may be incredibly glad you have it.
           </p>
-          <p className="mx-auto mt-3 max-w-[19rem] text-[11px] text-slate/70">
+          <p className="mx-auto mt-3 max-w-[19rem] text-[11px] text-slate">
             Completely optional, and private by default — new photos start visible to you alone.
           </p>
         </div>
@@ -375,7 +375,7 @@ export function ForwardFocusView({
                   {photo.isFavorite ? <span className="text-[9px]">★</span> : null}
                   {photo.isMilestone ? <span className="text-[9px]">🏆</span> : null}
                 </div>
-                <div className="text-[9px] text-slate/70">
+                <div className="text-[9px] text-slate">
                   {photo.dayLabel ? `${photo.dayLabel} · ` : ''}
                   {VISIBILITY_LABEL[photo.visibility]}
                 </div>

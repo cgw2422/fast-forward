@@ -65,7 +65,7 @@ export default async function ProfilePage() {
             {preferredName(user)}
           </h1>
           <p className="truncate text-xs text-slate">{user.email}</p>
-          <p className="mt-0.5 text-[11px] uppercase tracking-[0.14em] text-slate/70">
+          <p className="mt-0.5 text-[11px] uppercase tracking-[0.14em] text-slate">
             {user.isParticipant ? 'Participant' : 'Supporter'}
             {user.isAdmin ? ' · Administrator' : ''}
             {user.isParticipant && relationships > 0

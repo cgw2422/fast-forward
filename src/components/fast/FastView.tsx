@@ -111,7 +111,7 @@ export function FastView(props: Props) {
       <div className="animate-fade-up space-y-4 pt-2">
         <div className="ff-card flex flex-col items-center py-10 text-center">
           <ProgressRing value={0} size={196} stroke={15} color="#667085">
-            <div className="text-2xl font-black tracking-tight text-cream/70">Not fasting</div>
+            <div className="text-2xl font-black tracking-tight text-cream/90">Not fasting</div>
             <div className="mt-1 text-xs text-slate">Nothing running right now</div>
           </ProgressRing>
         </div>
@@ -219,7 +219,7 @@ export function FastView(props: Props) {
       {pastSafetyThreshold ? (
         <div className="rounded-2xl border border-electric/25 bg-electric/[0.07] p-4">
           <div className="ff-label mb-2 text-electric">Health notice</div>
-          <p className="text-[13px] leading-relaxed text-cream/85">{FAST_COPY.safety}</p>
+          <p className="text-[13px] leading-relaxed text-cream">{FAST_COPY.safety}</p>
         </div>
       ) : null}
 

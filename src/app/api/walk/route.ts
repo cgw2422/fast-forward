@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
+import { syncAutoVotesQuietly } from '@/lib/habit-sync';
 import { handler, fail } from '@/lib/api';
 import { logTimeline, removeTimelineFor } from '@/lib/timeline';
 import { unlockAchievement } from '@/lib/achievements';
@@ -66,6 +67,13 @@ export async function POST(request: Request) {
       if (unlocked) achievement = unlocked;
     }
 
+    await syncAutoVotesQuietly({
+      userId: ctx.user.id,
+      timezone: ctx.timezone,
+      source: 'WALK',
+      when,
+    });
+
     return { ok: true, dayMinutes, goalMinutes: ctx.prefs.dailyWalkMinutes, achievement };
   });
 }
@@ -94,8 +102,20 @@ export async function DELETE(request: Request) {
   if (!id) return fail('Missing id');
   return handler(async () => {
     const ctx = await getContext();
+    const existing = await prisma.walkEntry.findFirst({
+      where: { id, userId: ctx.user.id },
+      select: { loggedAt: true },
+    });
     await prisma.walkEntry.deleteMany({ where: { id, userId: ctx.user.id } });
     await removeTimelineFor('WALK', id);
+    if (existing) {
+      await syncAutoVotesQuietly({
+        userId: ctx.user.id,
+        timezone: ctx.timezone,
+        source: 'WALK',
+        when: existing.loggedAt,
+      });
+    }
     return { ok: true };
   });
 }

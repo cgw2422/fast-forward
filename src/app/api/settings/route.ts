@@ -35,6 +35,7 @@ const notificationSchema = z.object({
   weighInTime: hhmm.optional(),
   photoReminderEnabled: z.boolean().optional(),
   weeklyReportEnabled: z.boolean().optional(),
+  weeklyRecapEnabled: z.boolean().optional(),
   checkInEnabled: z.boolean().optional(),
   checkInTime: hhmm.optional(),
   challengeMilestonesEnabled: z.boolean().optional(),

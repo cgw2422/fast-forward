@@ -109,6 +109,7 @@ model User {
   invitationsAccepted Invitation[]         @relation("InvitationAcceptedBy")
   passwordResets      PasswordResetToken[]
   dashboardCards      DashboardCard[]
+  weeklyRecaps        WeeklyRecap[]
 }
 
 enum AccountType {
@@ -638,6 +639,14 @@ model Habit {
   notes             String?
   active            Boolean  @default(true)
   sortOrder         Int      @default(0)
+
+  /// When set, logging this kind of activity ticks the habit automatically.
+  /// One of the AUTO_SOURCES keys in src/lib/habit-auto.ts; null means the
+  /// habit is only ever ticked by hand.
+  autoSource        String?
+  /// For a PACT source, which pact. Null means any active pact counts.
+  autoPactId        String?
+
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -654,6 +663,11 @@ model HabitCompletion {
   status      HabitCompletionStatus @default(DONE)
   completedAt DateTime              @default(now())
   note        String?
+
+  /// Ticked by logging the underlying activity rather than by hand. Only an
+  /// automatic tick is withdrawn when that activity is deleted — a deliberate
+  /// tick is the person's own and stays.
+  auto        Boolean               @default(false)
 
   habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
 
@@ -941,6 +955,9 @@ model NotificationPreference {
   weighInTime                String  @default("07:00")
   photoReminderEnabled       Boolean @default(false)
   weeklyReportEnabled        Boolean @default(true)
+  /// The Sunday-evening recap. Separate from the weekly report email-style
+  /// summary above so either can be turned off on its own.
+  weeklyRecapEnabled         Boolean @default(true)
   checkInEnabled             Boolean @default(false)
   checkInTime                String  @default("20:30")
   /// Day 1, quarter, halfway, last week, final day. Never a ranking.
@@ -1627,12 +1644,48 @@ model PasswordResetToken {
 }
 
 /// Per-user dashboard layout: which cards show and in what order.
+/// One finished week, computed from what was already recorded. Nothing here
+/// is a second copy of the truth: if a log entry is corrected later the recap
+/// is recomputed from the entries, not patched.
+model WeeklyRecap {
+  id     String @id @default(cuid())
+  userId String
+
+  /// Monday, as a calendar date in the person's timezone.
+  weekStart DateTime @db.Date
+  /// The Sunday that closes it.
+  weekEnd   DateTime @db.Date
+
+  generatedAt DateTime  @default(now())
+  /// Set once the week has actually ended where the person lives, so late
+  /// entries on Sunday night are still counted.
+  finalisedAt DateTime?
+  /// The computed sections. Shaped by src/lib/recap.ts.
+  data        Json
+  seenAt      DateTime?
+  notifiedAt  DateTime?
+
+  /// Chosen by the person for the week ahead. Nothing here changes a goal on
+  /// its own — it is a note to self, not a setting.
+  focus     String[]
+  intention String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekStart])
+  @@index([userId, weekStart])
+}
+
 model DashboardCard {
   id        String  @id @default(cuid())
   userId    String
   cardKey   String
   visible   Boolean @default(true)
   sortOrder Int     @default(0)
+  /// Pinned cards sort above everything else, in their own order.
+  pinned    Boolean @default(false)
+  /// Collapsed cards show their headline only.
+  collapsed Boolean @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

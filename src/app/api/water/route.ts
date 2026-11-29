@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
+import { syncAutoVotesQuietly } from '@/lib/habit-sync';
 import { handler, fail } from '@/lib/api';
 import { logTimeline, removeTimelineFor } from '@/lib/timeline';
 import { unlockAchievement } from '@/lib/achievements';
@@ -72,6 +73,13 @@ export async function POST(request: Request) {
       });
     }
 
+    await syncAutoVotesQuietly({
+      userId: ctx.user.id,
+      timezone: ctx.timezone,
+      source: 'WATER',
+      when,
+    });
+
     return {
       ok: true,
       entryId: entry.id,
@@ -90,9 +98,23 @@ export async function DELETE(request: Request) {
 
   return handler(async () => {
     const ctx = await getContext();
+    const existing = await prisma.waterEntry.findFirst({
+      where: { id, userId: ctx.user.id },
+      select: { loggedAt: true },
+    });
     const deleted = await prisma.waterEntry.deleteMany({ where: { id, userId: ctx.user.id } });
     if (deleted.count === 0) throw new Error('Entry not found');
     await removeTimelineFor('WATER', id);
+    if (existing) {
+      // Removing one glass of several leaves the vote standing; the helper
+      // checks whether anything is still logged that day.
+      await syncAutoVotesQuietly({
+        userId: ctx.user.id,
+        timezone: ctx.timezone,
+        source: 'WATER',
+        when: existing.loggedAt,
+      });
+    }
     return { ok: true };
   });
 }

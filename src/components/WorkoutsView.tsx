@@ -285,7 +285,7 @@ export function WorkoutsView({
               <ul className="mt-2 space-y-1">
                 {workout.exercises.map((exercise, index) => (
                   <li key={index} className="text-[12px] text-slate">
-                    <span className="font-semibold text-cream/85">{exercise.name}</span>{' '}
+                    <span className="font-semibold text-cream">{exercise.name}</span>{' '}
                     {exercise.sets
                       .map((set) =>
                         [

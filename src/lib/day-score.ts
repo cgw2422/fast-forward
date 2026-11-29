@@ -180,3 +180,51 @@ export function scoreTrackedDay(
     enabled.checkIn ? doneSlot('checkIn', 'Check-in', day.checkedIn) : null,
   ]);
 }
+
+/* ------------------------------------------------- one number for the day */
+
+export type DayCompletion = {
+  met: number;
+  total: number;
+  fraction: number;
+  percent: number;
+  /** Which calculation produced it, so the label can say so. */
+  basis: 'votes' | 'trackers' | 'none';
+};
+
+/**
+ * The single "how much of today is done" figure.
+ *
+ * When the person keeps habits, the votes *are* the answer: logging water now
+ * ticks the water vote, so the two numbers would otherwise sit next to each
+ * other on the dashboard disagreeing. Votes win, and the ring reads the same
+ * as the list below it.
+ *
+ * Someone with no habits still gets a meaningful ring, worked out from the
+ * trackers they have switched on.
+ */
+export function completionForDay(
+  votes: { done: number; possible: number },
+  trackers: DayScore
+): DayCompletion {
+  if (votes.possible > 0) {
+    const fraction = Math.max(0, Math.min(1, votes.done / votes.possible));
+    return {
+      met: votes.done,
+      total: votes.possible,
+      fraction,
+      percent: Math.round(fraction * 100),
+      basis: 'votes',
+    };
+  }
+  if (trackers.total > 0) {
+    return {
+      met: trackers.met,
+      total: trackers.total,
+      fraction: trackers.fraction,
+      percent: trackers.percent,
+      basis: 'trackers',
+    };
+  }
+  return { met: 0, total: 0, fraction: 0, percent: 0, basis: 'none' };
+}

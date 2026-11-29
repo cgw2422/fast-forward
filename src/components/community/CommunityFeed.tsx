@@ -147,7 +147,7 @@ export function CommunityFeed({
                 <div className="text-sm font-bold text-cream">
                   {update.isMine ? 'You' : update.author}
                 </div>
-                <div className="text-[11px] uppercase tracking-[0.14em] text-slate/70">{update.when}</div>
+                <div className="text-[11px] uppercase tracking-[0.14em] text-slate">{update.when}</div>
               </div>
               {update.isMine ? (
                 <button
@@ -200,7 +200,7 @@ export function CommunityFeed({
               <ul className="mt-3 space-y-2 border-t border-white/[0.06] pt-3">
                 {update.comments.map((c) => (
                   <li key={c.id} className="flex items-start justify-between gap-2 text-sm">
-                    <p className="text-cream/85">
+                    <p className="text-cream">
                       <span className="font-semibold text-cream">{c.isMine ? 'You' : c.author}</span>{' '}
                       {c.body}
                     </p>

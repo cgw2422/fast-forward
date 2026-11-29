@@ -16,6 +16,8 @@ export const DASHBOARD_CARDS: {
   /** Cards that only appear when there is something to say. */
   conditional?: boolean;
 }[] = [
+  // Appears only in the days after a week closes, and disappears once opened.
+  { key: 'recap', label: 'Weekly recap', hint: 'Shown when a new recap is ready', conditional: true },
   { key: 'challenge', label: 'Challenge day', hint: 'Day count and days remaining' },
   { key: 'fasting', label: 'The Fast Lane', hint: 'Current or last fast', module: 'FASTING' },
   { key: 'calories', label: 'Food & calories', hint: "Today's total against your target", module: 'CALORIES' },
@@ -35,7 +37,14 @@ export const DASHBOARD_CARDS: {
 
 export const DEFAULT_CARD_ORDER = DASHBOARD_CARDS.map((c) => c.key);
 
-export type CardPreference = { key: string; visible: boolean };
+export type CardPreference = {
+  key: string;
+  visible: boolean;
+  /** Pinned cards are shown first, above the rest. */
+  pinned: boolean;
+  /** Collapsed cards show their headline row only. */
+  collapsed: boolean;
+};
 
 /**
  * The person's card order, filtered to what their modules actually allow.
@@ -57,18 +66,27 @@ export async function getDashboardLayout(ctx: AppContext): Promise<CardPreferenc
       return {
         key: card.key,
         visible: row?.visible ?? true,
+        pinned: row?.pinned ?? false,
+        collapsed: row?.collapsed ?? false,
         sortOrder: row?.sortOrder ?? defaultIndex,
         defaultIndex,
       };
     })
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.defaultIndex - b.defaultIndex)
-    .map(({ key, visible }) => ({ key, visible }));
+    // Pinned first, then the person's order, then the catalogue order for
+    // cards they have never moved.
+    .sort(
+      (a, b) =>
+        Number(b.pinned) - Number(a.pinned) ||
+        a.sortOrder - b.sortOrder ||
+        a.defaultIndex - b.defaultIndex
+    )
+    .map(({ key, visible, pinned, collapsed }) => ({ key, visible, pinned, collapsed }));
 }
 
 /** Replaces the whole layout in one go; keys the user cannot use are ignored. */
 export async function saveDashboardLayout(
   userId: string,
-  order: { key: string; visible: boolean }[]
+  order: { key: string; visible: boolean; pinned?: boolean; collapsed?: boolean }[]
 ): Promise<void> {
   const known = new Set(DASHBOARD_CARDS.map((c) => c.key));
   const rows = order.filter((entry) => known.has(entry.key));
@@ -77,8 +95,20 @@ export async function saveDashboardLayout(
     rows.map((entry, index) =>
       prisma.dashboardCard.upsert({
         where: { userId_cardKey: { userId, cardKey: entry.key } },
-        update: { visible: entry.visible, sortOrder: index },
-        create: { userId, cardKey: entry.key, visible: entry.visible, sortOrder: index },
+        update: {
+          visible: entry.visible,
+          sortOrder: index,
+          pinned: entry.pinned ?? false,
+          collapsed: entry.collapsed ?? false,
+        },
+        create: {
+          userId,
+          cardKey: entry.key,
+          visible: entry.visible,
+          sortOrder: index,
+          pinned: entry.pinned ?? false,
+          collapsed: entry.collapsed ?? false,
+        },
       })
     )
   );

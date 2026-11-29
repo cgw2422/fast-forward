@@ -103,7 +103,7 @@ export function PactDashboard({ pact, data }: { pact: DashboardPact; data: Dashb
           <p className="text-sm font-semibold text-slate">
             day{data.currentStreak === 1 ? '' : 's'} running
           </p>
-          <p className="mt-1 text-[12px] leading-snug text-cream/80">{data.goblin.blurb}</p>
+          <p className="mt-1 text-[12px] leading-snug text-cream/90">{data.goblin.blurb}</p>
         </div>
       </div>
 
@@ -342,7 +342,7 @@ export function PactDashboard({ pact, data }: { pact: DashboardPact; data: Dashb
       {/* ----------------------------------------------------- slip sheet */}
       <Sheet open={slipOpen} onClose={() => setSlipOpen(false)} title="How many?">
         <div className="space-y-4">
-          <p className="text-sm leading-relaxed text-cream/85">
+          <p className="text-sm leading-relaxed text-cream">
             No lecture. Recording it honestly is what makes the rest of the numbers mean anything,
             and everything you have already earned stays exactly where it is.
           </p>

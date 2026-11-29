@@ -522,7 +522,7 @@ export function StepCalories(props: StepProps) {
             <span className="ml-1.5 text-base font-bold text-slate">cal</span>
           </div>
           {weeklyDisplay && estimate.impliedWeeklyKg && estimate.impliedWeeklyKg > 0.01 ? (
-            <p className="mt-1 text-[13px] text-cream/85">
+            <p className="mt-1 text-[13px] text-cream">
               About {weeklyDisplay} {weightLabel(unit)} a week, if everything else holds steady.
             </p>
           ) : null}
@@ -542,7 +542,7 @@ export function StepCalories(props: StepProps) {
             <summary className="cursor-pointer text-[12px] font-bold text-lime">
               How this was worked out
             </summary>
-            <p className="mt-2 text-[12px] leading-relaxed text-cream/80">
+            <p className="mt-2 text-[12px] leading-relaxed text-cream/90">
               Your resting energy comes from the Mifflin-St Jeor equation, using your age, height,
               weight and the sex you chose for the calculation. That is multiplied by a factor for
               your activity level to estimate what you burn in a day. Any deficit is taken from

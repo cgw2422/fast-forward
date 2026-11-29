@@ -443,7 +443,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     <div>
       <label className="ff-label mb-1.5 block">
         {label}
-        {hint ? <span className="ml-2 font-medium normal-case tracking-normal text-slate/70">{hint}</span> : null}
+        {hint ? <span className="ml-2 font-medium normal-case tracking-normal text-slate">{hint}</span> : null}
       </label>
       {children}
     </div>

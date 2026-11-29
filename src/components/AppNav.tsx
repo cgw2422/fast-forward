@@ -183,7 +183,7 @@ export function AppNav({ isParticipant }: { isParticipant: boolean }) {
             );
           })}
         </div>
-        <p className="mt-auto px-3 text-[11px] leading-relaxed text-slate/70">
+        <p className="mt-auto px-3 text-[11px] leading-relaxed text-slate">
           Small choices.
           <br />
           Kept promises.

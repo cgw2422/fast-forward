@@ -33,6 +33,7 @@ type Settings = {
   weighInTime: string;
   photoReminderEnabled: boolean;
   weeklyReportEnabled: boolean;
+  weeklyRecapEnabled: boolean;
   checkInEnabled: boolean;
   checkInTime: string;
   challengeMilestonesEnabled: boolean;
@@ -284,6 +285,12 @@ export function NotificationSettings({
           </SettingsGroup>
 
           <SettingsGroup title="Challenge">
+            <Toggle
+              label="Weekly recap"
+              hint="Sunday evening, when your recap of the week is ready."
+              checked={settings.weeklyRecapEnabled}
+              onChange={(v) => patch({ weeklyRecapEnabled: v })}
+            />
             <Toggle
               label="Weekly report"
               hint="Monday morning, covering the week just finished."

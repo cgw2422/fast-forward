@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
+import { syncAutoVotesQuietly } from '@/lib/habit-sync';
 import { requireOwnerUser, NotFoundError } from '@/lib/authz';
 import { handler, fail } from '@/lib/api';
 import { deletePhotoAndObject } from '@/lib/photos';
@@ -63,6 +64,13 @@ export async function POST(request: Request) {
         mimeType: sniffed,
         sizeBytes: buffer.length,
       },
+    });
+
+    await syncAutoVotesQuietly({
+      userId: ctx.user.id,
+      timezone: ctx.timezone,
+      source: 'PHOTO',
+      when: photo.capturedAt,
     });
 
     return { ok: true, photoId: photo.id };

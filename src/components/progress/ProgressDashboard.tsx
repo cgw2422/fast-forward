@@ -27,6 +27,17 @@ type Enabled = {
   fasting: boolean;
 };
 
+export type RecapRow = {
+  weekStart: string;
+  label: string;
+  headline: string;
+  activeDays: number;
+  votePercent: number | null;
+  unread: boolean;
+  intention: string | null;
+  isNewest: boolean;
+};
+
 type PactRow = {
   id: string;
   name: string;
@@ -65,6 +76,7 @@ export function ProgressDashboard({
   habits,
   pacts,
   achievements,
+  recaps,
   photos,
 }: {
   windowDays: number;
@@ -111,6 +123,7 @@ export function ProgressDashboard({
   habits: { days: DayValue[] };
   pacts: PactRow[];
   achievements: { id: string; label: string; category: string; when: string }[];
+  recaps: RecapRow[];
   photos: { count: number; latest: string | null };
 }) {
   const tabs = [
@@ -119,6 +132,7 @@ export function ProgressDashboard({
     { key: 'food', label: 'Nutrition', show: enabled.calories || enabled.protein },
     { key: 'move', label: 'Activity', show: enabled.water || enabled.walking || enabled.steps },
     { key: 'pacts', label: 'Pacts', show: enabled.pacts && pacts.length > 0 },
+    { key: 'recaps', label: 'Weekly recaps', show: true },
     { key: 'photos', label: 'Photos', show: enabled.photos },
   ].filter((tab) => tab.show);
 
@@ -432,6 +446,81 @@ export function ProgressDashboard({
               </Link>
             );
           })}
+        </div>
+      ) : null}
+
+      {/* --------------------------------------------------------- recaps */}
+      {active === 'recaps' ? (
+        <div className="space-y-3">
+          <Group title="Your weeks">
+            {recaps.length === 0 ? (
+              <section className="ff-card">
+                <ChartEmpty message="Your first recap arrives on Sunday evening. It is built from whatever you have logged — there is nothing to set up." />
+              </section>
+            ) : (
+              <div className="space-y-2">
+                {recaps.map((week) => (
+                  <Link
+                    key={week.weekStart}
+                    href={`/recap/${week.weekStart}`}
+                    className={`ff-card ff-pressable flex items-center gap-3 !p-3 ${
+                      week.unread ? 'border-lime/30 bg-lime/[0.04]' : ''
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-[13px] font-extrabold text-cream">
+                          {week.headline}
+                        </span>
+                        {week.unread ? (
+                          <span className="shrink-0 rounded-full bg-lime px-1.5 py-0.5 text-[8px] font-bold uppercase text-midnight">
+                            New
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="text-[11px] text-slate">
+                        {week.label} · {week.activeDays} active {week.activeDays === 1 ? 'day' : 'days'}
+                        {week.votePercent !== null ? ` · ${week.votePercent}% of votes` : ''}
+                      </div>
+                      {week.intention ? (
+                        <div className="mt-0.5 truncate text-[10px] italic text-slate">
+                          &ldquo;{week.intention}&rdquo;
+                        </div>
+                      ) : null}
+                    </div>
+                    <span className="shrink-0 text-[11px] font-bold text-lime">Open</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </Group>
+
+          {recaps.length >= 2 ? (
+            <Group title="Week on week">
+              <section className="ff-card">
+                <div className="space-y-1.5">
+                  {recaps.slice(0, 8).map((week) => (
+                    <div key={week.weekStart} className="flex items-center gap-2">
+                      <span className="w-24 shrink-0 text-[10px] text-slate">{week.label}</span>
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-hairline/[0.08]">
+                        <div
+                          className="h-full rounded-full bg-lime"
+                          style={{ width: `${Math.round((week.activeDays / 7) * 100)}%` }}
+                        />
+                      </div>
+                      <span className="w-10 shrink-0 text-right text-[10px] font-bold tabular-nums text-cream">
+                        {week.activeDays}/7
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-2.5 text-[11px] leading-relaxed text-slate">
+                  Days you recorded something, week by week. Consistency over time is the thing
+                  this app is actually measuring.
+                </p>
+              </section>
+            </Group>
+          ) : null}
         </div>
       ) : null}
 

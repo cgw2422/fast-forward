@@ -5,7 +5,14 @@ import { saveDashboardLayout } from '@/lib/dashboard';
 
 const schema = z.object({
   cards: z
-    .array(z.object({ key: z.string().min(1).max(40), visible: z.boolean() }))
+    .array(
+      z.object({
+        key: z.string().min(1).max(40),
+        visible: z.boolean(),
+        pinned: z.boolean().optional(),
+        collapsed: z.boolean().optional(),
+      })
+    )
     .min(1)
     .max(40),
 });

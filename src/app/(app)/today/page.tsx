@@ -1,22 +1,28 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
+import Link from 'next/link';
 import { getSessionUser } from '@/lib/auth';
 import { getParticipantContext, moduleOn } from '@/lib/context';
 import { getTodaySnapshot } from '@/lib/queries';
 import { getDayTotals, getCalorieGoal } from '@/lib/food';
 import { getActiveChallenge, challengeProgress } from '@/lib/challenge';
-import { getDashboardLayout } from '@/lib/dashboard';
+import { DASHBOARD_CARDS, getDashboardLayout } from '@/lib/dashboard';
 import { getProgressSummary } from '@/lib/progress';
-import { hadActivity, heatLevel, scoreTrackedDay, streaks } from '@/lib/day-score';
-import { prisma } from '@/lib/prisma';
 import { getTodayVitals } from '@/lib/vitals-data';
 import { listPacts } from '@/lib/pacts';
-import { greeting, formatDate, formatTime } from '@/lib/dates';
-import { preferredName } from '@/lib/names';
+import { recentCheers } from '@/lib/cheers';
+import { availableRecap } from '@/lib/recap-store';
+import {
+  completionForDay,
+  hadActivity,
+  heatLevel,
+  scoreTrackedDay,
+} from '@/lib/day-score';
+import { greeting, formatDate, ymd } from '@/lib/dates';
+import { firstName } from '@/lib/names';
+import { prisma } from '@/lib/prisma';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
-import { TodayCards } from '@/components/today/TodayCards';
-import { DayHero } from '@/components/today/DayHero';
-import Link from 'next/link';
+import { TodayDashboard } from '@/components/today/TodayDashboard';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,10 +51,13 @@ function TodayFallback() {
   );
 }
 
+const DAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
 async function TodayContent() {
   const ctx = await getParticipantContext();
   const now = new Date();
-  const [snapshot, food, calorieGoal, membership, layout, vitals, pacts, history, waterPresets] =
+
+  const [snapshot, food, calorieGoal, membership, layout, vitals, pacts, history, waterPresets, cheers, recap] =
     await Promise.all([
       getTodaySnapshot(ctx),
       getDayTotals(ctx.user.id, now, ctx.timezone),
@@ -57,22 +66,17 @@ async function TodayContent() {
       getDashboardLayout(ctx),
       getTodayVitals(ctx),
       listPacts(ctx.user.id, ctx.timezone),
-      // Ninety days is enough for a meaningful longest streak without making
-      // the dashboard pay for a full year of rows.
-      getProgressSummary(ctx, 90),
+      // Fourteen days covers the sparklines; the week strip needs seven.
+      getProgressSummary(ctx, 14),
       prisma.waterPreset.findMany({
         where: { userId: ctx.user.id },
         orderBy: { sortOrder: 'asc' },
         take: 4,
       }),
+      recentCheers(ctx.user.id, new Date(now.getTime() - 7 * 86_400_000), 5),
+      availableRecap(ctx.user.id, ctx.timezone),
     ]);
 
-  // The card shows one pact: the active one with the longest run going.
-  const primary = pacts.summaries
-    .filter((s) => s.pact.status === 'ACTIVE')
-    .sort((a, b) => b.streak.currentStreak - a.streak.currentStreak)[0];
-
-  // Which trackers count toward "today is done" — only the ones switched on.
   const enabled = {
     calories: moduleOn(ctx, 'CALORIES'),
     water: moduleOn(ctx, 'WATER'),
@@ -90,24 +94,11 @@ async function TodayContent() {
     stepGoal: snapshot.walk.stepGoal,
   };
 
-  const scored = history.days.map((day) => {
-    const score = scoreTrackedDay(day, goals, enabled);
-    const active = hadActivity(day);
-    return {
-      date: day.date,
-      label: day.label,
-      percent: score.percent,
-      level: heatLevel(score.fraction, active),
-      // Showing up is the streak. Perfection is not the bar.
-      qualified: active,
-    };
-  });
-
-  const run = streaks(scored, true);
-  const todayScore = scoreTrackedDay(
+  /* ---- today's figure, which must agree with the vote list below it ---- */
+  const trackerScore = scoreTrackedDay(
     {
       calories: food.totals.calories || null,
-      protein: food.totals.protein,
+      protein: food.totals.protein ?? null,
       waterMl: snapshot.water.totalMl || null,
       weightKg: snapshot.weight.current,
       habitsDone: snapshot.votesCast,
@@ -119,22 +110,82 @@ async function TodayContent() {
     goals,
     enabled
   );
+  const completion = completionForDay(
+    { done: snapshot.votesCast, possible: snapshot.votesTotal },
+    trackerScore
+  );
 
-  const todayIso = scored.length > 0 ? scored[scored.length - 1].date : '';
-  const week = scored.slice(-7).map((day) => ({
-    date: day.date,
-    initial: formatDate(new Date(`${day.date}T12:00:00.000Z`), 'UTC', 'EEEEE'),
-    label: formatDate(new Date(`${day.date}T12:00:00.000Z`), 'UTC', 'EEE, MMM d'),
-    percent: day.date === todayIso ? todayScore.percent : day.percent,
-    level: day.date === todayIso ? heatLevel(todayScore.fraction, todayScore.met > 0) : day.level,
-    isToday: day.date === todayIso,
-    isFuture: false,
-  }));
+  /* ---- the week strip, and the sparkline series ---- */
+  const todayIso = ymd(now, ctx.timezone);
+  const scored = history.days.map((day) => {
+    const score = scoreTrackedDay(day, goals, enabled);
+    const active = hadActivity(day);
+    const votes =
+      day.habitsPossible > 0
+        ? completionForDay({ done: day.habitsDone, possible: day.habitsPossible }, score)
+        : null;
+    const percent = votes ? votes.percent : score.percent;
+    return {
+      date: day.date,
+      percent: day.date === todayIso ? completion.percent : percent,
+      level:
+        day.date === todayIso
+          ? heatLevel(completion.fraction, completion.met > 0)
+          : heatLevel(percent / 100, active),
+    };
+  });
 
-  // Savings only count days that were actually recorded, so this stays honest.
+  const week = scored.slice(-7).map((day) => {
+    const when = new Date(`${day.date}T12:00:00.000Z`);
+    return {
+      date: day.date,
+      initial: DAY_INITIALS[when.getUTCDay()],
+      label: formatDate(when, 'UTC', 'EEE, MMM d'),
+      percent: day.percent,
+      level: day.level,
+      isToday: day.date === todayIso,
+    };
+  });
+
+  // Sparklines only ever draw what was recorded; a day with no entry is null.
+  const trends = {
+    calories: history.days.map((day) => day.calories),
+    water: history.days.map((day) => day.waterMl),
+    walk: history.days.map((day) => day.walkMinutes),
+    weight: history.days.map((day) => day.weightKg),
+    steps: history.days.map((day) => day.steps),
+  };
+
+  /* ---- the pact card ---- */
+  const primary = pacts.summaries
+    .filter((summary) => summary.pact.status === 'ACTIVE')
+    .sort((a, b) => b.streak.currentStreak - a.streak.currentStreak)[0];
+
+  const money = (value: number) =>
+    value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+
   const savedTotal = pacts.summaries
     .filter((summary) => summary.pact.trackMoney)
     .reduce((sum, summary) => sum + summary.savings.savedTotal, 0);
+  const savedWeek = pacts.summaries
+    .filter((summary) => summary.pact.trackMoney)
+    .reduce((sum, summary) => sum + summary.savings.savedThisWeek, 0);
+
+  const pactCard = primary
+    ? {
+        id: primary.pact.id,
+        name: primary.pact.name,
+        goblinName: primary.pact.goblinName,
+        goblinStyle: primary.pact.goblinStyle,
+        mood: primary.goblin.mood,
+        currentStreak: primary.streak.currentStreak,
+        longestStreak: primary.streak.longestStreak,
+        recordedToday: primary.recordedToday,
+        savedLabel: savedTotal > 0 ? money(savedTotal) : null,
+        savedWeekLabel: savedWeek > 0 ? money(savedWeek) : null,
+        week: lastSevenPactDays(primary.days, todayIso),
+      }
+    : null;
 
   const progress = membership ? challengeProgress(membership.challenge, ctx.timezone) : null;
   const challenge =
@@ -146,97 +197,57 @@ async function TodayContent() {
           daysRemaining: progress.daysRemaining,
         }
       : null;
-  const firstName = preferredName(ctx.user);
+
+  const visible = layout.filter((card) => card.visible);
+  const labels = new Map(DASHBOARD_CARDS.map((card) => [card.key, card]));
 
   return (
     <div className="animate-fade-up">
-      <header className="flex items-start justify-between pb-3 pt-6 safe-top">
+      <header className="flex items-start justify-between pb-2.5 pt-6 safe-top">
         <div>
-          <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-cream">
-            {greeting(now, ctx.timezone)}, {firstName}.
+          <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-cream">
+            {greeting(now, ctx.timezone)}, {firstName(ctx.user)}.
           </h1>
-          <p className="mt-1 text-sm font-semibold text-slate">
-            Let&apos;s move this thing forward. <span className="text-lime">⏩</span>
+          <p className="mt-0.5 text-[12px] font-semibold text-slate">
+            {formatDate(now, ctx.timezone).toUpperCase()}
           </p>
         </div>
         <Link
           href="/settings/profile"
           aria-label="Profile"
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/10 bg-raised text-sm font-bold text-lime"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-hairline/20 bg-raised text-[13px] font-bold text-lime"
         >
-          {firstName.slice(0, 1).toUpperCase()}
+          {firstName(ctx.user).slice(0, 1).toUpperCase()}
         </Link>
       </header>
 
-      <p className="ff-label mb-3">{formatDate(now, ctx.timezone).toUpperCase()}</p>
-
-      <div className="mb-2.5">
-        <DayHero
-          percent={todayScore.percent}
-          met={todayScore.met}
-          total={todayScore.total}
-          week={week}
-          currentStreak={run.current}
-          longestStreak={run.longest}
-          savedLabel={
-            savedTotal > 0
-              ? `${savedTotal.toLocaleString('en-US', {
-                  style: 'currency',
-                  currency: 'USD',
-                  maximumFractionDigits: 0,
-                })} saved`
-              : null
-          }
-          goblin={
-            primary
-              ? {
-                  href: `/pacts/${primary.pact.id}`,
-                  style: primary.pact.goblinStyle,
-                  mood: primary.goblin.mood,
-                }
-              : null
-          }
-        />
-      </div>
-
-      <TodayCards
+      <TodayDashboard
+        hero={{
+          percent: completion.percent,
+          met: completion.met,
+          total: completion.total,
+          basis: completion.basis,
+          week,
+        }}
+        cards={visible.map((card) => ({
+          key: card.key,
+          pinned: card.pinned,
+          collapsed: card.collapsed,
+        }))}
+        arrange={layout.map((card) => ({
+          key: card.key,
+          label: labels.get(card.key)?.label ?? card.key,
+          hint: labels.get(card.key)?.hint ?? '',
+          visible: card.visible,
+          pinned: card.pinned,
+          collapsed: card.collapsed,
+        }))}
+        trends={trends}
         waterPresets={waterPresets.map((preset) => ({
           id: preset.id,
           label: preset.label,
           volumeMl: preset.volumeMl,
         }))}
-        layout={layout.filter((card) => card.visible).map((card) => card.key)}
-        snapshot={{
-          ...serialize(snapshot),
-          calories: {
-            total: food.totals.calories,
-            goal: calorieGoal.calories,
-            entries: food.entries.length,
-            protein: food.totals.protein,
-            proteinGoal: calorieGoal.protein,
-          },
-          challenge,
-          vitals,
-          pact: primary
-            ? {
-                id: primary.pact.id,
-                name: primary.pact.name,
-                goblinStyle: primary.pact.goblinStyle,
-                mood: primary.goblin.mood,
-                currentStreak: primary.streak.currentStreak,
-                longestStreak: primary.streak.longestStreak,
-                recordedToday: primary.recordedToday,
-                savedLabel:
-                  primary.pact.trackMoney && primary.savings.savedTotal > 0
-                    ? `${primary.savings.savedTotal.toLocaleString('en-US', {
-                        style: 'currency',
-                        currency: 'USD',
-                        maximumFractionDigits: 0,
-                      })} saved so far.`
-                    : null,
-              }
-            : null,
-        }}
         prefs={{
           volumeUnit: ctx.prefs.volumeUnit,
           weightUnit: ctx.prefs.weightUnit,
@@ -245,15 +256,15 @@ async function TodayContent() {
         }}
         modules={{
           fasting: moduleOn(ctx, 'FASTING'),
-          water: moduleOn(ctx, 'WATER'),
-          walking: moduleOn(ctx, 'WALKING'),
-          steps: moduleOn(ctx, 'STEPS'),
-          weight: moduleOn(ctx, 'WEIGHT'),
+          water: enabled.water,
+          walking: enabled.walking,
+          steps: enabled.steps,
+          weight: enabled.weight,
           popPact: moduleOn(ctx, 'POP_PACT'),
-          habits: moduleOn(ctx, 'HABITS'),
-          checkIn: moduleOn(ctx, 'DAILY_CHECKIN'),
+          habits: enabled.habits,
+          checkIn: enabled.checkIn,
           electrolytes: moduleOn(ctx, 'ELECTROLYTES'),
-          calories: moduleOn(ctx, 'CALORIES'),
+          calories: enabled.calories,
           rucking: moduleOn(ctx, 'RUCKING'),
           vitals:
             moduleOn(ctx, 'BLOOD_PRESSURE') ||
@@ -261,48 +272,80 @@ async function TodayContent() {
             moduleOn(ctx, 'BLOOD_GLUCOSE') ||
             moduleOn(ctx, 'KETONES'),
         }}
-        lastWaterLabel={
-          snapshot.water.lastAt ? formatTime(snapshot.water.lastAt, ctx.timezone, ctx.prefs.use24Hour) : null
-        }
+        snapshot={{
+          fast: snapshot.activeFast
+            ? {
+                id: snapshot.activeFast.id,
+                startIso: snapshot.activeFast.startAt.toISOString(),
+                targetHours: snapshot.activeFast.targetHours,
+                presetLabel: snapshot.activeFast.presetLabel,
+              }
+            : null,
+          pact: pactCard,
+          water: snapshot.water,
+          walk: snapshot.walk,
+          weight: snapshot.weight,
+          electrolyteCount: snapshot.electrolyteCount,
+          habits: snapshot.habits,
+          votesCast: snapshot.votesCast,
+          votesTotal: snapshot.votesTotal,
+          hasCheckIn: Boolean(snapshot.checkIn),
+          unreadMessages: snapshot.unreadMessages,
+          pinnedMessage: snapshot.pinnedMessage,
+          cheers: cheers.map((cheer) => ({
+            id: cheer.id,
+            who: cheer.who,
+            what: cheer.what,
+            when: formatDate(cheer.at, ctx.timezone, 'MMM d'),
+          })),
+          photoReminderDue: snapshot.photoReminderDue,
+          hasPhotos: snapshot.hasPhotos,
+          ruck: snapshot.ruck,
+          packCurrentKg: snapshot.packCurrentKg,
+          lostKg: snapshot.lostKg,
+          percentOfLoss: snapshot.percentOfLoss,
+          calories: {
+            total: food.totals.calories,
+            goal: calorieGoal.calories,
+            entries: food.entries.length,
+            protein: food.totals.protein ?? null,
+            proteinGoal: calorieGoal.protein,
+          },
+          challenge,
+          vitals,
+          recap: recap
+            ? { weekLabel: recap.label, href: `/recap/${recap.weekStart}` }
+            : null,
+        }}
       />
     </div>
   );
 }
 
-/** Dates cross the server/client boundary as ISO strings. */
-function serialize(snapshot: Awaited<ReturnType<typeof getTodaySnapshot>>) {
-  return {
-    fast: snapshot.activeFast
-      ? {
-          id: snapshot.activeFast.id,
-          startIso: snapshot.activeFast.startAt.toISOString(),
-          targetHours: snapshot.activeFast.targetHours,
-          presetLabel: snapshot.activeFast.presetLabel,
-        }
-      : null,
-    popStreakDays: snapshot.popStreakDays,
-    unreadMessages: snapshot.unreadMessages,
-    pinnedMessage: snapshot.pinnedMessage,
-    photoReminderDue: snapshot.photoReminderDue,
-    hasPhotos: snapshot.hasPhotos,
-    ruck: snapshot.ruck
-      ? {
-          packWeightKg: snapshot.ruck.packWeightKg,
-          distanceMeters: snapshot.ruck.distanceMeters,
-          durationMinutes: snapshot.ruck.durationMinutes,
-        }
-      : null,
-    packCurrentKg: snapshot.packCurrentKg,
-    lostKg: snapshot.lostKg,
-    percentOfLoss: snapshot.percentOfLoss,
-    popStartIso: snapshot.popPact ? snapshot.popPact.startDate.toISOString() : null,
-    water: snapshot.water,
-    walk: snapshot.walk,
-    weight: snapshot.weight,
-    electrolyteCount: snapshot.electrolyteCount,
-    habits: snapshot.habits,
-    votesCast: snapshot.votesCast,
-    votesTotal: snapshot.votesTotal,
-    hasCheckIn: Boolean(snapshot.checkIn),
-  };
+/** Seven columns of pact history ending today, oldest first. */
+function lastSevenPactDays(
+  days: { date: string; status: string }[],
+  todayIso: string
+): { date: string; initial: string; status: 'kept' | 'limit' | 'slip' | 'none' }[] {
+  const byDate = new Map(days.map((day) => [day.date, day.status]));
+  const end = new Date(`${todayIso}T00:00:00.000Z`);
+  const out = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const when = new Date(end.getTime() - offset * 86_400_000);
+    const key = when.toISOString().slice(0, 10);
+    const status = byDate.get(key);
+    out.push({
+      date: key,
+      initial: DAY_INITIALS[when.getUTCDay()],
+      status:
+        status === 'SLIP'
+          ? ('slip' as const)
+          : status === 'WITHIN_LIMIT'
+            ? ('limit' as const)
+            : status
+              ? ('kept' as const)
+              : ('none' as const),
+    });
+  }
+  return out;
 }

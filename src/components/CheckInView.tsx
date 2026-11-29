@@ -116,7 +116,7 @@ export function CheckInView({
               );
             })}
           </div>
-          <div className="mt-2 flex justify-between text-[10px] font-semibold text-slate/70">
+          <div className="mt-2 flex justify-between text-[10px] font-semibold text-slate">
             <span>{scale.low}</span>
             <span>{scale.high}</span>
           </div>

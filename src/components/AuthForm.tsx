@@ -147,7 +147,7 @@ export function AuthForm({
             'Fast Forward is invite-only. Ask someone to send you a link.'
           )}
         </p>
-        <p className="pt-3 text-center text-xs text-slate/70">
+        <p className="pt-3 text-center text-xs text-slate">
           A healthier you for a more awesome tomorrow.
         </p>
       </form>

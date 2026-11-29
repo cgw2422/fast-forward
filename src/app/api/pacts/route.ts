@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
+import { syncAutoVotesQuietly } from '@/lib/habit-sync';
 import { handler, fail } from '@/lib/api';
 import { NotFoundError } from '@/lib/authz';
 import { todayKey } from '@/lib/dates';
@@ -171,6 +172,16 @@ export async function POST(request: Request) {
           );
         }
       }
+
+      // Keeping the pact ticks any vote that stands for it. A slip withdraws
+      // the automatic tick, because the day was not kept.
+      await syncAutoVotesQuietly({
+        userId: ctx.user.id,
+        timezone: ctx.timezone,
+        source: 'PACT',
+        when: date,
+        pactId: pact.id,
+      });
 
       return {
         ok: true,

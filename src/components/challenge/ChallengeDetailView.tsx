@@ -102,7 +102,7 @@ export function ChallengeDetailView({
         ) : null}
         <ProgressBar value={progress.progress} className="mt-3" />
         <p className="mt-2 text-xs text-slate">{range}</p>
-        {description ? <p className="mt-3 text-sm leading-relaxed text-cream/85">{description}</p> : null}
+        {description ? <p className="mt-3 text-sm leading-relaxed text-cream">{description}</p> : null}
       </div>
 
       {isMember ? (

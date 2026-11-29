@@ -106,6 +106,9 @@ export async function getTodaySnapshot(ctx: AppContext, now = new Date()) {
       goalLabel: h.goalLabel,
       tinyGoalLabel: h.tinyGoalLabel,
       status: completionByHabit.get(h.id)?.status ?? null,
+      // Marks a vote that was ticked by logging the activity, so the
+      // dashboard can say so rather than looking like it guessed.
+      auto: completionByHabit.get(h.id)?.auto ?? false,
     })),
     votesCast,
     votesTotal: scheduledHabits.length,

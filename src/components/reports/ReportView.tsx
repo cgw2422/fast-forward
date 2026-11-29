@@ -53,7 +53,7 @@ export function ReportView({
       <div className="ff-card">
         <div className="ff-label">{rangeLabel}</div>
         <h2 className="mt-1 text-lg font-extrabold tracking-tight text-cream">{title}</h2>
-        <p className="mt-2 text-sm leading-relaxed text-cream/85">{note}</p>
+        <p className="mt-2 text-sm leading-relaxed text-cream">{note}</p>
       </div>
 
       <Group title="Showing up" lines={consistency} />
@@ -92,7 +92,7 @@ function Group({ title, lines }: { title: string; lines: Line[] }) {
           <div key={line.label} className="flex items-baseline justify-between gap-3 py-2.5">
             <dt className="text-sm text-slate">
               {line.label}
-              {line.hint ? <span className="block text-[11px] text-slate/70">{line.hint}</span> : null}
+              {line.hint ? <span className="block text-[11px] text-slate">{line.hint}</span> : null}
             </dt>
             <dd className="shrink-0 text-base font-bold tabular-nums text-cream">{line.value}</dd>
           </div>

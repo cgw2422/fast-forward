@@ -968,3 +968,175 @@ when it is exceeded, clipboard reads are behind a user gesture and fail
 gracefully, and no regular expression uses lookbehind. The first thing to try
 on a real iPhone is a scan; if the reader will not start there, the paste
 importer is the fallback and needs none of that machinery.
+
+---
+
+# Part four — a tighter dashboard and the weekly recap
+
+## 31. The dashboard, rebuilt again
+
+**Density.** Card padding dropped from 16px to 10px, the rings from 78px to
+62px, and the hero from a five-figure block to a single row. The same
+information now fits in roughly half the scroll it did.
+
+**Pin, collapse, reorder.** An *Arrange your dashboard* sheet at the foot of
+the page lets you drag cards into any order, pin the ones that matter to the
+top, collapse a card to a one-line headline, or hide it entirely. Dragging
+uses pointer events rather than HTML5 drag-and-drop, which does not fire on
+touch at all, and every row also has up and down buttons so the list works
+from a keyboard. Collapsing is also one tap on the card itself. Hiding never
+deletes anything.
+
+**No more duplicated streaks.** The Goblin, both streaks, the money saved and
+the week-at-a-glance calendar are now one card. Previously the hero showed a
+participation streak and the pact tile showed a pact streak — two different
+numbers, side by side, looking identical.
+
+**Cheers moved up**, directly under the recap card and above the trackers.
+
+**Today's votes** is now a full-width card with a progress bar, and completed
+votes can be folded away with one tap.
+
+**No more odd gaps.** Half-width tiles pair up between the full-width ones;
+when a run has an odd number, its last card widens to fill the row. Done per
+run, because a full-width card in the middle restarts the pairing.
+
+**Whole cards are tappable** to their analytics page, with the quick-log
+buttons in a footer *outside* the link — a button inside a link is a trap on
+touch.
+
+**Sparklines** on food, hydration, movement and weight, drawn from the last
+fourteen days. Gaps are drawn as gaps, never bridged: a flat line across a
+week nobody logged would be a lie, and with fewer than two real points the
+sparkline renders nothing at all.
+
+**Icons, not emoji** (`src/components/ui/Icon.tsx`): forty icons on a
+24-unit grid with a consistent stroke, inheriting the surrounding colour.
+The Goblins keep their own artwork — they are characters, not icons.
+
+**Contrast** lifted again: secondary text from about 6.5:1 to about 8:1 in
+dark mode and darker still in light, and every `text-cream/70`,
+`text-cream/85` and `text-slate/70` in the codebase replaced with a solid
+value.
+
+**First name in the greeting**, via a new `firstName()` helper. The previous
+one honoured a chosen display name verbatim, which is right on a profile card
+and reads oddly in "Good afternoon, Cody Williams."
+
+## 32. Votes that tick themselves
+
+A habit can now name the activity that completes it, and logging that
+activity ticks it. Logging a weigh-in completes "log morning weight"; the
+first glass of water completes "drink first water"; recording a pact day
+completes that pact's vote. The wording of a new habit is used to suggest the
+link, which the person can change or clear.
+
+Three rules make it trustworthy, all tested:
+
+- **An automatic tick is marked as automatic.** Deleting the weigh-in
+  withdraws it; a tick made by hand is the person's own statement and is never
+  withdrawn by the app.
+- **It does not un-tick something that still has a reason to be ticked.**
+  Deleting one of three glasses of water leaves the water vote standing — the
+  sync re-checks whether *anything* is still logged that day.
+- **It never invents a vote.** A habit only counts on a day it is scheduled
+  for, and never before it existed, so back-dating a weigh-in cannot
+  retroactively create votes.
+
+**The day's percentage now agrees with the vote list.** When there are votes,
+the ring *is* the votes; without any, it falls back to the enabled trackers.
+Previously the ring ran its own calculation and the two numbers sat on one
+screen disagreeing.
+
+## 33. The weekly recap
+
+Monday to Sunday, in the person's own timezone, available from 6pm on Sunday
+and finalised once Sunday has actually ended — so the last entries of Sunday
+night are counted. Correcting an old entry and reopening that week recomputes
+it: the stored row is a cache, never a second source of truth.
+
+**Sections**, each present only if the tracker behind it is switched on:
+weight journey (start, end, weekly and total change, next milestone, graph),
+nutrition (averages, days logged, days within goal, graphs), hydration
+(total, average, days at goal, electrolytes), movement (minutes, workouts,
+rucking, most active day, personal records), pacts (per pact: days kept, both
+streaks, money saved this week and in total, milestones, week calendar),
+daily votes (completion, most consistent habits, the ones that could use more
+attention, best day, heatmap), community (cheers in and out), and a closing
+"worth keeping" of milestones, achievements, records and quiet improvements
+on last week.
+
+**The experience** is a swipeable stack of cards with a progress bar, counted-up
+figures, real charts, keyboard arrows, and a *skip to the full summary* that
+puts everything on one page.
+
+**The writing** is generated from the actual numbers with no AI API of any
+kind — a set of branches over what was recorded. Four rules hold across every
+line, with a test that greps the whole output for them:
+
+- Missing is not zero. A day nobody logged is left out of an average rather
+  than dragging it down.
+- Nothing judgemental. A quiet week gets an honest number and a kind line;
+  the harshest phrase anywhere is "could use more attention."
+- Consistency is the achievement. A week of unusually fast loss gets a quiet
+  note that fast weeks are mostly water and hard to hold — never a cheer —
+  and no weight figure is ever offered as something to share.
+- Only what is switched on, and an unfinished week says so.
+
+**Next week's focus** closes each recap: up to three priorities and a sentence
+to yourself, with last week's intention shown above it. It is explicitly a
+note, not a setting — nothing chosen there changes a goal, and the card says
+so with a link to where goals actually live.
+
+**Weekly Recaps** is a new tab in Progress: every week, unread ones marked,
+with a week-on-week bar of how many days each one was active.
+
+**Sharing** builds a graphic on the device from lines you tick. Only lines the
+recap marked shareable are offered, and weight, measurements, photos,
+nutrition and vitals are never among them. Square, story and landscape, light
+or dark, name optional, download or the native share sheet.
+
+**Notifications** ride the existing scheduler — no second service and no new
+cost. Sunday evening in the person's timezone, with a per-user switch under
+notification settings, and duplicate-proofed twice: `notifiedAt` on the recap
+row and the dedupe key on the push itself. A week with nothing recorded is
+never announced.
+
+## 34. Data
+
+One additive migration (`20261201000000_recap_and_auto_votes`):
+`autoSource`/`autoPactId` on `Habit`, `auto` on `HabitCompletion`,
+`pinned`/`collapsed` on `DashboardCard`, `weeklyRecapEnabled` on
+`NotificationPreference`, and the new `WeeklyRecap` table. No `DROP`, no
+`TRUNCATE`, no column alteration; every column is nullable or defaulted, and
+the new table is empty on arrival.
+
+## 35. How this was verified
+
+- **Automatic votes, end to end in a browser.** Logging water from the
+  dashboard ticked the water vote with an "auto" badge; a weigh-in ticked the
+  weight vote; deleting one weigh-in while another remained that day left the
+  vote standing; deleting the last one withdrew it; and the hand-ticked "No
+  pop" vote survived all of it. Confirmed in the database each time.
+- **The recap, end to end.** Nine cards, every section rendering its charts,
+  a week-over-week comparison ("up 5 oz on last week"), the share canvas
+  drawing at 1080×1080, and the full-summary view.
+- **Arranging the dashboard.** Pinned Weight, collapsed Hydration and moved
+  Food up, saved, reloaded: Weight sat pinned at the top with its pin marker,
+  Hydration showed as a single line, and Food had moved.
+- **Mobile.** iPhone 13 and Pixel 7 profiles: no horizontal overflow on any
+  main page.
+- **45 routes swept** with no console or page errors, migrations replayed
+  clean on an empty database, `tsc --noEmit`, `next lint` and `next build` all
+  clean, and **`npm test` passes 565 checks** — 123 of them new, covering the
+  habit-matching rules, the week boundaries, and the recap's arithmetic and
+  tone.
+
+## 36. Still outstanding
+
+Unchanged, and still not fixable from here: no Railway credentials, so the
+live deploy cannot be verified; `APP_URL` is still `http://localhost:3000`;
+backup availability cannot be confirmed; photo-storage persistence can only be
+checked from the live admin Instance tab; and WebKit is not installed in this
+container, so Safari's own engine remains untested — the iPhone runs above
+exercise the iPhone viewport under Chromium.

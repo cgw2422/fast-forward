@@ -79,7 +79,7 @@ export function StartOver({ inChallenge }: { inChallenge: boolean }) {
             <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-coral">
               Deleted
             </div>
-            <ul className="space-y-1 text-[12px] leading-snug text-cream/85">
+            <ul className="space-y-1 text-[12px] leading-snug text-cream">
               {WILL_GO.map((item) => (
                 <li key={item}>· {item}</li>
               ))}
@@ -87,7 +87,7 @@ export function StartOver({ inChallenge }: { inChallenge: boolean }) {
           </div>
           <div className="rounded-2xl border border-mint/20 bg-mint/[0.05] p-3">
             <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-mint">Kept</div>
-            <ul className="space-y-1 text-[12px] leading-snug text-cream/85">
+            <ul className="space-y-1 text-[12px] leading-snug text-cream">
               {WILL_STAY.map((item) => (
                 <li key={item}>· {item}</li>
               ))}

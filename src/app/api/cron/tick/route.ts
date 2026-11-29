@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { runReminderTick } from '@/lib/reminders';
+import { runRecapTick } from '@/lib/recap-notify';
 import { safeEqual } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,12 @@ async function handle(request: Request): Promise<NextResponse> {
   }
 
   const result = await runReminderTick();
-  return NextResponse.json({ ok: true, ...result });
+  // Weekly recaps ride the same tick: one scheduler, no second service.
+  const recap = await runRecapTick().catch((error) => {
+    console.error('[recap] tick failed', error);
+    return { built: 0, notified: 0 };
+  });
+  return NextResponse.json({ ok: true, ...result, recap });
 }
 
 export const GET = handle;

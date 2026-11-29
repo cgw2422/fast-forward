@@ -2,32 +2,25 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, useState, type ReactNode } from 'react';
-import { StatRing } from '@/components/charts';
+import { useState, type ReactNode } from 'react';
+import { Sparkline, StatRing } from '@/components/charts';
 import { FastClock } from '@/components/LiveClock';
+import { Icon, IconBadge, type IconName } from '@/components/ui/Icon';
+import { GoblinCard, type PactCardData } from '@/components/today/GoblinCard';
 import { formatVolume, formatWeight, formatDistance, weightLabel, kgToDisplay } from '@/lib/units';
 import type { VolumeUnit, WeightUnit, DistanceUnit } from '@/lib/units';
-import { MOVE_COPY } from '@/lib/copy';
 import { useToast } from '@/components/ui/Toast';
-import { Goblin, type GoblinStyle } from '@/components/pacts/Goblin';
+import type { CategoryKey } from '@/lib/chart-theme';
+
+/* ------------------------------------------------------------------ types */
 
 type Snapshot = {
   fast: { id: string; startIso: string; targetHours: number | null; presetLabel: string | null } | null;
-  pact: {
-    id: string;
-    name: string;
-    goblinStyle: string;
-    mood: 'smug' | 'angry' | 'defeated';
-    currentStreak: number;
-    longestStreak: number;
-    recordedToday: boolean;
-    savedLabel: string | null;
-  } | null;
-  water: { totalMl: number; goalMl: number; progress: number; lastAt: Date | string | null };
+  pact: PactCardData | null;
+  water: { totalMl: number; goalMl: number; progress: number };
   walk: {
     minutes: number;
     goalMinutes: number;
-    tinyMinutes: number;
     meters: number;
     steps: number;
     stepGoal: number;
@@ -35,12 +28,13 @@ type Snapshot = {
   };
   weight: { current: number | null; trend: number | null; change: number | null; compareDays: number };
   electrolyteCount: number;
-  habits: { id: string; name: string; identityStatement: string | null; status: string | null }[];
+  habits: { id: string; name: string; identityStatement: string | null; status: string | null; auto: boolean }[];
   votesCast: number;
   votesTotal: number;
   hasCheckIn: boolean;
   unreadMessages: number;
   pinnedMessage: { id: string; body: string; sender: string } | null;
+  cheers: { id: string; who: string; what: string; when: string }[];
   photoReminderDue: boolean;
   hasPhotos: boolean;
   ruck: { packWeightKg: number; distanceMeters: number | null; durationMinutes: number } | null;
@@ -55,6 +49,7 @@ type Snapshot = {
     glucose: number | null;
     ketones: number | null;
   };
+  recap: { weekLabel: string; href: string } | null;
 };
 
 type Prefs = { volumeUnit: VolumeUnit; weightUnit: WeightUnit; distanceUnit: DistanceUnit; use24Hour: boolean };
@@ -74,55 +69,78 @@ type Modules = {
   vitals: boolean;
 };
 
+/** Fourteen days per tracker, oldest first, nulls where nothing was logged. */
+export type Trends = Partial<Record<'calories' | 'water' | 'walk' | 'weight' | 'steps' | 'votes', (number | null)[]>>;
+
+export type CardState = { key: string; pinned: boolean; collapsed: boolean };
+
 export type WaterPresetChip = { id: string; label: string; volumeMl: number };
 
-/* --------------------------------------------------------------- pieces */
+/* ----------------------------------------------------------------- pieces */
 
-/** A compact dashboard tile. Half a phone screen wide, never taller than it
- *  needs to be. */
+/**
+ * A dashboard tile.
+ *
+ * The whole surface is the link to that tracker's page; the quick actions sit
+ * in a footer outside it, because a button inside a link is a trap on touch.
+ */
 function Tile({
   href,
   label,
+  icon,
   accent,
   children,
   footer,
   wide = false,
+  collapsed = false,
+  headline,
+  pinned = false,
   className = '',
 }: {
   href?: string;
   label: string;
-  accent?: string;
+  icon: IconName;
+  accent: string;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  collapsed?: boolean;
+  /** One line shown in place of the body when collapsed. */
+  headline?: ReactNode;
+  pinned?: boolean;
   className?: string;
 }) {
   const span = wide ? 'col-span-2 lg:col-span-3' : '';
-  const body = (
-    <>
-      <div className="ff-label mb-1.5 truncate" style={accent ? { color: accent } : undefined}>
+  const head = (
+    <div className="flex items-center gap-2">
+      <IconBadge name={icon} color={accent} size={24} />
+      <span className="ff-label min-w-0 flex-1 truncate" style={{ color: accent }}>
         {label}
-      </div>
-      {children}
-    </>
+      </span>
+      {pinned ? <Icon name="pin" size={11} className="text-slate" /> : null}
+      {collapsed ? <span className="text-[11px] font-bold text-cream">{headline}</span> : null}
+      <Icon name="chevronRight" size={13} className="text-slate" />
+    </div>
   );
 
-  // Quick-action buttons can't live inside a Link, so the footer sits outside.
   return (
-    <section className={`ff-card flex flex-col !p-3.5 ${span} ${className}`}>
+    <section className={`ff-card flex flex-col !gap-0 !p-2.5 ${span} ${className}`}>
       {href ? (
-        <Link href={href} className="ff-pressable block flex-1">
-          {body}
+        <Link href={href} className="ff-pressable block">
+          {head}
+          {!collapsed ? <div className="mt-1.5">{children}</div> : null}
         </Link>
       ) : (
-        <div className="flex-1">{body}</div>
+        <div>
+          {head}
+          {!collapsed ? <div className="mt-1.5">{children}</div> : null}
+        </div>
       )}
-      {footer ? <div className="mt-2.5 flex gap-1.5">{footer}</div> : null}
+      {footer && !collapsed ? <div className="mt-2 flex gap-1.5">{footer}</div> : null}
     </section>
   );
 }
 
-/** A small pill button used for one-tap logging. */
 function Quick({
   onClick,
   href,
@@ -139,7 +157,7 @@ function Quick({
   const classes = `flex-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition active:scale-[0.97] disabled:opacity-50 ${
     tone === 'primary'
       ? 'border-lime bg-lime text-midnight'
-      : 'border-hairline/[0.12] bg-midnight text-cream hover:border-hairline/25'
+      : 'border-hairline/[0.14] bg-midnight text-cream hover:border-hairline/30'
   }`;
   if (href) {
     return (
@@ -155,43 +173,81 @@ function Quick({
   );
 }
 
-function Metric({ value, suffix }: { value: ReactNode; suffix?: ReactNode }) {
+/** Ring, figure and sparkline in one row — the shape most tiles use. */
+function RingRow({
+  value,
+  primary,
+  secondary,
+  category,
+  caption,
+  trend,
+  over = false,
+}: {
+  value: number;
+  primary: string;
+  secondary: string;
+  category: CategoryKey;
+  caption?: ReactNode;
+  trend?: (number | null)[];
+  over?: boolean;
+}) {
   return (
-    <div className="text-[22px] font-extrabold leading-none tabular-nums text-cream">
-      {value}
-      {suffix ? <span className="ml-1 text-[11px] font-bold text-slate">{suffix}</span> : null}
+    <div className="flex items-center gap-2.5">
+      <StatRing
+        value={value}
+        label=""
+        primary={primary}
+        secondary={secondary}
+        category={category}
+        size={62}
+        stroke={6}
+        over={over}
+      />
+      <div className="min-w-0 flex-1">
+        {trend ? <Sparkline values={trend} category={category} width={76} height={18} /> : null}
+        {caption ? <p className="mt-0.5 text-[10px] leading-snug text-slate">{caption}</p> : null}
+      </div>
     </div>
   );
 }
 
-function Caption({ children }: { children: ReactNode }) {
-  return <p className="mt-1 text-[11px] leading-snug text-slate">{children}</p>;
+function Figure({ value, suffix }: { value: ReactNode; suffix?: ReactNode }) {
+  return (
+    <div className="text-[19px] font-extrabold leading-none tabular-nums text-cream">
+      {value}
+      {suffix ? <span className="ml-1 text-[10px] font-bold text-slate">{suffix}</span> : null}
+    </div>
+  );
 }
 
-/* ----------------------------------------------------------------- grid */
+/* ------------------------------------------------------------------- grid */
 
 export function TodayCards({
   snapshot,
   prefs,
   modules,
-  lastWaterLabel,
   layout,
   waterPresets,
+  trends,
+  onArrange,
+  onToggleCollapse,
 }: {
   snapshot: Snapshot;
   prefs: Prefs;
   modules: Modules;
-  lastWaterLabel: string | null;
-  /** Card keys in the person's chosen order; hidden cards are already removed. */
-  layout: string[];
+  /** Visible cards in order, with their pinned and collapsed state. */
+  layout: CardState[];
   waterPresets: WaterPresetChip[];
+  trends: Trends;
+  onArrange: () => void;
+  onToggleCollapse: (key: string) => void;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [justLogged, setJustLogged] = useState<string | null>(null);
+  const [hideDone, setHideDone] = useState(false);
 
-  /** Every quick action goes through here so the feedback is consistent. */
   async function quick(key: string, url: string, body: unknown, success: string) {
     setBusy(key);
     const response = await fetch(url, {
@@ -202,7 +258,6 @@ export function TodayCards({
     setBusy(null);
     if (response.ok) {
       const data = await response.json().catch(() => ({}));
-      // A milestone earns its own shout; otherwise the plain confirmation.
       const milestone = Array.isArray(data.milestones) ? data.milestones[0] : null;
       if (milestone?.label) toast(`🏆 ${milestone.label}`);
       else if (data.achievement) toast(`🏆 ${data.achievement}`);
@@ -217,7 +272,7 @@ export function TodayCards({
 
   async function toggleHabit(habitId: string, current: string | null) {
     setBusy(habitId);
-    const next = current === 'DONE' ? null : 'DONE';
+    const next = current === 'DONE' || current === 'TINY' ? null : 'DONE';
     const response = await fetch('/api/habits/complete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -234,27 +289,101 @@ export function TodayCards({
     }
   }
 
-  const fastTargetProgress =
+  const fastProgress =
     snapshot.fast && snapshot.fast.targetHours
       ? (Date.now() - new Date(snapshot.fast.startIso).getTime()) / (snapshot.fast.targetHours * 3_600_000)
       : 0;
 
   const pulse = (key: string) => (justLogged === key ? 'animate-nudge' : '');
+  // The pact card is full width once there is a pact to show; the invitation
+  // to create one is just another tile.
+  const WIDE_KEYS = new Set(ALWAYS_WIDE);
+  if (snapshot.pact) WIDE_KEYS.add('popPact');
+  const stateOf = (key: string) => layout.find((card) => card.key === key);
+  const isCollapsed = (key: string) => Boolean(stateOf(key)?.collapsed);
+  const isPinned = (key: string) => Boolean(stateOf(key)?.pinned);
 
   const cards: Record<string, ReactNode> = {};
 
-  /* ------------------------------------------------------------ challenge */
+  /* ----------------------------------------------------------- the recap */
+  cards.recap = snapshot.recap ? (
+    <Link
+      href={snapshot.recap.href}
+      className="ff-card ff-pressable col-span-2 flex items-center gap-2.5 border-lime/30 bg-lime/[0.06] !p-3 lg:col-span-3"
+    >
+      <IconBadge name="sparkle" color="rgb(var(--c-lime))" size={30} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-extrabold text-cream">Your weekly recap is ready</span>
+        <span className="block truncate text-[11px] text-slate">{snapshot.recap.weekLabel}</span>
+      </span>
+      <Icon name="chevronRight" size={16} className="text-lime" />
+    </Link>
+  ) : null;
+
+  /* ---------------------------------------------------------- the cheers */
+  cards.messages = (
+    <>
+      {snapshot.pinnedMessage ? (
+        <Link
+          href="/family-messages"
+          className="ff-card ff-pressable col-span-2 block border-lime/25 bg-lime/[0.04] !p-3 lg:col-span-3"
+        >
+          <div className="mb-1 flex items-center gap-1.5">
+            <Icon name="pin" size={12} className="text-lime" />
+            <span className="ff-label text-lime">From {snapshot.pinnedMessage.sender}</span>
+          </div>
+          <p className="text-[13px] font-semibold leading-relaxed text-cream">
+            &ldquo;{snapshot.pinnedMessage.body}&rdquo;
+          </p>
+        </Link>
+      ) : null}
+
+      {snapshot.cheers.length > 0 || snapshot.unreadMessages > 0 ? (
+        <Link
+          href={snapshot.unreadMessages > 0 ? '/family-messages' : '/community'}
+          className="ff-card ff-pressable col-span-2 flex items-center gap-2.5 !p-2.5 lg:col-span-3"
+        >
+          <IconBadge name="cheer" color="rgb(var(--c-coral))" size={24} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[12px] font-bold text-cream">
+              {snapshot.unreadMessages > 0
+                ? `${snapshot.unreadMessages} new cheer${snapshot.unreadMessages === 1 ? '' : 's'}`
+                : `${snapshot.cheers.length} cheer${snapshot.cheers.length === 1 ? '' : 's'} this week`}
+            </span>
+            {snapshot.cheers[0] ? (
+              <span className="block truncate text-[10px] text-slate">
+                {snapshot.cheers[0].who} {snapshot.cheers[0].what}
+              </span>
+            ) : null}
+          </span>
+          {snapshot.unreadMessages > 0 ? (
+            <span className="h-2 w-2 shrink-0 rounded-full bg-lime" />
+          ) : null}
+          <Icon name="chevronRight" size={14} className="text-slate" />
+        </Link>
+      ) : null}
+    </>
+  );
+
+  /* ------------------------------------------------------------- challenge */
   cards.challenge = snapshot.challenge ? (
-    <Tile href="/challenges" label={snapshot.challenge.name} accent="rgb(var(--c-lime))" wide>
+    <Tile
+      href="/challenges"
+      label={snapshot.challenge.name}
+      icon="target"
+      accent="rgb(var(--c-lime))"
+      wide
+      collapsed={isCollapsed('challenge')}
+      pinned={isPinned('challenge')}
+      headline={`Day ${snapshot.challenge.day}`}
+    >
       <div className="flex items-end justify-between gap-3">
-        <Metric value={`Day ${snapshot.challenge.day}`} suffix={`of ${snapshot.challenge.totalDays}`} />
-        <span className="text-[11px] font-bold text-slate">
-          {snapshot.challenge.daysRemaining === 0
-            ? 'Last day'
-            : `${snapshot.challenge.daysRemaining} to go`}
+        <Figure value={`Day ${snapshot.challenge.day}`} suffix={`of ${snapshot.challenge.totalDays}`} />
+        <span className="text-[10px] font-bold text-slate">
+          {snapshot.challenge.daysRemaining === 0 ? 'Last day' : `${snapshot.challenge.daysRemaining} to go`}
         </span>
       </div>
-      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-hairline/[0.08]">
+      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-hairline/[0.1]">
         <div
           className="h-full rounded-full bg-lime transition-[width] duration-700"
           style={{ width: `${(snapshot.challenge.day / snapshot.challenge.totalDays) * 100}%` }}
@@ -263,67 +392,172 @@ export function TodayCards({
     </Tile>
   ) : null;
 
-  /* ----------------------------------------------------------------- food */
+  /* ------------------------------------------------------------------ pact */
+  cards.popPact = modules.popPact ? (
+    snapshot.pact ? (
+      <section
+        className={`ff-card col-span-2 !p-2.5 lg:col-span-3 ${pulse('pact')}`}
+      >
+        <div className="mb-1.5 flex items-center gap-2">
+          <IconBadge name="pact" color="rgb(var(--c-coral))" size={22} />
+          <span className="ff-label flex-1 text-coral">My pact</span>
+          {isPinned('popPact') ? <Icon name="pin" size={11} className="text-slate" /> : null}
+          <button
+            onClick={() => onToggleCollapse('popPact')}
+            aria-label={isCollapsed('popPact') ? 'Expand' : 'Collapse'}
+            aria-expanded={!isCollapsed('popPact')}
+            className="p-0.5 text-slate transition hover:text-cream"
+          >
+            <Icon name="chevronDown" size={14} className={isCollapsed('popPact') ? '-rotate-90' : ''} />
+          </button>
+        </div>
+        <GoblinCard
+          pact={snapshot.pact}
+          collapsed={isCollapsed('popPact')}
+          busy={busy === 'pact'}
+          onRecord={() =>
+            quick(
+              'pact',
+              '/api/pacts',
+              { action: 'record_day', id: snapshot.pact?.id, itemsConsumed: 0 },
+              'Day recorded. ⏩'
+            )
+          }
+        />
+      </section>
+    ) : (
+      <Tile href="/pacts/new" label="My pacts" icon="pact" accent="rgb(var(--c-coral))">
+        <Figure value="Pick a goblin" />
+        <p className="mt-0.5 text-[10px] text-slate">Soda, scrolling — your call.</p>
+      </Tile>
+    )
+  ) : null;
+
+  /* ----------------------------------------------------------------- votes */
+  const doneHabits = snapshot.habits.filter((h) => h.status === 'DONE' || h.status === 'TINY');
+  const openHabits = snapshot.habits.filter((h) => h.status !== 'DONE' && h.status !== 'TINY');
+  const shownHabits = hideDone ? openHabits : snapshot.habits;
+
+  cards.habits =
+    modules.habits && snapshot.habits.length > 0 ? (
+      <section className="ff-card col-span-2 !p-3 lg:col-span-3">
+        <div className="mb-2 flex items-center gap-2">
+          <IconBadge name="habits" color="rgb(var(--c-lime))" size={24} />
+          <span className="flex-1 text-[13px] font-extrabold text-cream">Today&apos;s votes</span>
+          <span className="text-[11px] font-bold tabular-nums text-slate">
+            {snapshot.votesCast}/{snapshot.votesTotal}
+          </span>
+          {isPinned('habits') ? <Icon name="pin" size={11} className="text-slate" /> : null}
+        </div>
+
+        <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-hairline/[0.1]">
+          <div
+            className="h-full rounded-full bg-lime transition-[width] duration-500"
+            style={{
+              width: `${snapshot.votesTotal > 0 ? (snapshot.votesCast / snapshot.votesTotal) * 100 : 0}%`,
+            }}
+          />
+        </div>
+
+        <ul className="grid gap-0.5 sm:grid-cols-2">
+          {shownHabits.map((habit) => {
+            const done = habit.status === 'DONE' || habit.status === 'TINY';
+            return (
+              <li key={habit.id}>
+                <button
+                  onClick={() => toggleHabit(habit.id, habit.status)}
+                  disabled={busy === habit.id}
+                  aria-pressed={done}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 text-left transition active:scale-[0.99] disabled:opacity-60"
+                >
+                  <span
+                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 transition ${
+                      done ? 'border-mint bg-mint text-midnight' : 'border-hairline/30 text-transparent'
+                    }`}
+                  >
+                    <Icon name="check" size={11} strokeWidth={3.2} />
+                  </span>
+                  <span
+                    className={`min-w-0 flex-1 truncate text-[13px] font-semibold ${
+                      done ? 'text-cream' : 'text-cream'
+                    }`}
+                  >
+                    {habit.name}
+                  </span>
+                  {done && habit.auto ? (
+                    <span
+                      className="shrink-0 rounded px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide text-mint"
+                      title="Ticked for you when you logged it"
+                    >
+                      auto
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+
+        {doneHabits.length > 0 ? (
+          <button
+            onClick={() => setHideDone((on) => !on)}
+            aria-expanded={!hideDone}
+            className="mt-1.5 text-[11px] font-bold text-slate transition hover:text-cream"
+          >
+            {hideDone
+              ? `Show ${doneHabits.length} done`
+              : `Hide ${doneHabits.length} done`}
+          </button>
+        ) : null}
+      </section>
+    ) : null;
+
+  /* ------------------------------------------------------------------ food */
   cards.calories = modules.calories ? (
     <Tile
       href="/food"
       label="Food"
+      icon="food"
       accent="rgb(var(--c-lime))"
       className={pulse('food')}
+      collapsed={isCollapsed('calories')}
+      pinned={isPinned('calories')}
+      headline={`${Math.round(snapshot.calories.total)} cal`}
       footer={
         <Quick href="/food" tone="primary">
-          + Log food
+          Log food
         </Quick>
       }
     >
-      <div className="flex items-center gap-3">
-        <StatRing
-          value={snapshot.calories.goal > 0 ? snapshot.calories.total / snapshot.calories.goal : 0}
-          label=""
-          primary={Math.round(snapshot.calories.total).toLocaleString()}
-          secondary={`of ${snapshot.calories.goal.toLocaleString()}`}
-          category="calories"
-          size={78}
-          stroke={7}
-          over={snapshot.calories.total > snapshot.calories.goal * 1.05}
-        />
-        <div className="min-w-0 flex-1">
-          {snapshot.calories.protein !== null && snapshot.calories.proteinGoal ? (
-            <>
-              <div className="text-[11px] font-bold text-slate">Protein</div>
-              <div className="text-sm font-extrabold tabular-nums text-cream">
-                {Math.round(snapshot.calories.protein)}
-                <span className="text-[11px] font-bold text-slate">
-                  /{snapshot.calories.proteinGoal}g
-                </span>
-              </div>
-              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-hairline/[0.08]">
-                <div
-                  className="h-full rounded-full bg-mint transition-[width] duration-500"
-                  style={{
-                    width: `${Math.min(100, (snapshot.calories.protein / snapshot.calories.proteinGoal) * 100)}%`,
-                  }}
-                />
-              </div>
-            </>
-          ) : null}
-          <Caption>
-            {snapshot.calories.entries === 0
+      <RingRow
+        value={snapshot.calories.goal > 0 ? snapshot.calories.total / snapshot.calories.goal : 0}
+        primary={Math.round(snapshot.calories.total).toLocaleString()}
+        secondary={`of ${snapshot.calories.goal.toLocaleString()}`}
+        category="calories"
+        over={snapshot.calories.total > snapshot.calories.goal * 1.05}
+        trend={trends.calories}
+        caption={
+          snapshot.calories.protein !== null && snapshot.calories.proteinGoal
+            ? `${Math.round(snapshot.calories.protein)}/${snapshot.calories.proteinGoal}g protein`
+            : snapshot.calories.entries === 0
               ? 'Nothing logged yet'
-              : `${snapshot.calories.entries} item${snapshot.calories.entries === 1 ? '' : 's'}`}
-          </Caption>
-        </div>
-      </div>
+              : `${snapshot.calories.entries} item${snapshot.calories.entries === 1 ? '' : 's'}`
+        }
+      />
     </Tile>
   ) : null;
 
-  /* ------------------------------------------------------------ hydration */
+  /* ------------------------------------------------------------- hydration */
   cards.water = modules.water ? (
     <Tile
       href="/hydration"
       label="Hydration"
+      icon="water"
       accent="rgb(var(--c-electric))"
       className={pulse('water')}
+      collapsed={isCollapsed('water')}
+      pinned={isPinned('water')}
+      headline={formatVolume(snapshot.water.totalMl, prefs.volumeUnit)}
       footer={
         <>
           {waterPresets.slice(0, 2).map((preset) => (
@@ -331,12 +565,7 @@ export function TodayCards({
               key={preset.id}
               busy={busy === `water-${preset.id}`}
               onClick={() =>
-                quick(
-                  `water-${preset.id}`,
-                  '/api/water',
-                  { presetId: preset.id },
-                  `${preset.label} logged 💧`
-                )
+                quick(`water-${preset.id}`, '/api/water', { presetId: preset.id }, `${preset.label} logged`)
               }
             >
               + {preset.label}
@@ -346,37 +575,34 @@ export function TodayCards({
         </>
       }
     >
-      <div className="flex items-center gap-3">
-        <StatRing
-          value={snapshot.water.progress}
-          label=""
-          primary={formatVolume(snapshot.water.totalMl, prefs.volumeUnit, false)}
-          secondary={`of ${formatVolume(snapshot.water.goalMl, prefs.volumeUnit)}`}
-          category="water"
-          size={78}
-          stroke={7}
-        />
-        <div className="min-w-0 flex-1">
-          <Caption>{lastWaterLabel ? `Last at ${lastWaterLabel}` : 'Nothing yet today'}</Caption>
-        </div>
-      </div>
+      <RingRow
+        value={snapshot.water.progress}
+        primary={formatVolume(snapshot.water.totalMl, prefs.volumeUnit, false)}
+        secondary={`of ${formatVolume(snapshot.water.goalMl, prefs.volumeUnit)}`}
+        category="water"
+        trend={trends.water}
+      />
     </Tile>
   ) : null;
 
-  /* -------------------------------------------------------------- walking */
+  /* -------------------------------------------------------------- movement */
   cards.walking = modules.walking ? (
     <Tile
       href="/move"
       label="Movement"
+      icon="walk"
       accent="rgb(var(--c-mint))"
       className={pulse('walk')}
+      collapsed={isCollapsed('walking')}
+      pinned={isPinned('walking')}
+      headline={`${snapshot.walk.minutes} min`}
       footer={
         <>
           {[10, 20].map((minutes) => (
             <Quick
               key={minutes}
               busy={busy === `walk-${minutes}`}
-              onClick={() => quick(`walk-${minutes}`, '/api/walk', { minutes }, `${minutes} min logged 🚶`)}
+              onClick={() => quick(`walk-${minutes}`, '/api/walk', { minutes }, `${minutes} min logged`)}
             >
               + {minutes}m
             </Quick>
@@ -384,31 +610,20 @@ export function TodayCards({
         </>
       }
     >
-      <div className="flex items-center gap-3">
-        <StatRing
-          value={snapshot.walk.progress}
-          label=""
-          primary={String(snapshot.walk.minutes)}
-          secondary={`of ${snapshot.walk.goalMinutes}m`}
-          category="activity"
-          size={78}
-          stroke={7}
-        />
-        <div className="min-w-0 flex-1">
-          <Caption>
-            {snapshot.walk.meters > 0
-              ? formatDistance(snapshot.walk.meters, prefs.distanceUnit)
-              : null}
-            {modules.steps && snapshot.walk.steps > 0 ? (
-              <>
-                {snapshot.walk.meters > 0 ? ' · ' : ''}
-                {snapshot.walk.steps.toLocaleString()} steps
-              </>
-            ) : null}
-            {snapshot.walk.meters === 0 && snapshot.walk.steps === 0 ? MOVE_COPY.motto : null}
-          </Caption>
-        </div>
-      </div>
+      <RingRow
+        value={snapshot.walk.progress}
+        primary={String(snapshot.walk.minutes)}
+        secondary={`of ${snapshot.walk.goalMinutes}m`}
+        category="activity"
+        trend={trends.walk}
+        caption={
+          snapshot.walk.meters > 0
+            ? formatDistance(snapshot.walk.meters, prefs.distanceUnit)
+            : modules.steps && snapshot.walk.steps > 0
+              ? `${snapshot.walk.steps.toLocaleString()} steps`
+              : undefined
+        }
+      />
     </Tile>
   ) : null;
 
@@ -417,30 +632,37 @@ export function TodayCards({
     <Tile
       href="/fast"
       label="The Fast Lane"
+      icon="fast"
       accent="rgb(var(--c-coral))"
+      collapsed={isCollapsed('fasting')}
+      pinned={isPinned('fasting')}
+      headline={snapshot.fast ? 'Fasting' : 'Not fasting'}
       footer={<Quick href="/fast">{snapshot.fast ? 'End fast' : 'Start a fast'}</Quick>}
     >
       {snapshot.fast ? (
         <>
-          <FastClock startIso={snapshot.fast.startIso} className="text-[22px] font-extrabold leading-none tabular-nums text-cream" />
-          <Caption>
+          <FastClock
+            startIso={snapshot.fast.startIso}
+            className="text-[19px] font-extrabold leading-none tabular-nums text-cream"
+          />
+          <p className="mt-0.5 text-[10px] text-slate">
             {snapshot.fast.targetHours
-              ? `${Math.round(Math.min(1, fastTargetProgress) * 100)}% of ${snapshot.fast.targetHours}h`
-              : 'No target — tracking only'}
-          </Caption>
+              ? `${Math.round(Math.min(1, fastProgress) * 100)}% of ${snapshot.fast.targetHours}h`
+              : 'Tracking only'}
+          </p>
           {snapshot.fast.targetHours ? (
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-hairline/[0.08]">
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-hairline/[0.1]">
               <div
                 className="h-full rounded-full bg-coral transition-[width] duration-700"
-                style={{ width: `${Math.min(100, fastTargetProgress * 100)}%` }}
+                style={{ width: `${Math.min(100, fastProgress * 100)}%` }}
               />
             </div>
           ) : null}
         </>
       ) : (
         <>
-          <Metric value="Not fasting" />
-          <Caption>Tap to start one</Caption>
+          <Figure value="Not fasting" />
+          <p className="mt-0.5 text-[10px] text-slate">Tap to start one</p>
         </>
       )}
     </Tile>
@@ -451,101 +673,45 @@ export function TodayCards({
     <Tile
       href="/weight"
       label="Weight"
+      icon="scale"
       accent="rgb(var(--c-cream))"
+      collapsed={isCollapsed('weight')}
+      pinned={isPinned('weight')}
+      headline={
+        snapshot.weight.current !== null
+          ? formatWeight(snapshot.weight.current, prefs.weightUnit)
+          : '—'
+      }
       footer={<Quick href="/weight">+ Weigh in</Quick>}
     >
       {snapshot.weight.current !== null ? (
-        <>
-          <Metric
-            value={formatWeight(snapshot.weight.current, prefs.weightUnit, false)}
-            suffix={weightLabel(prefs.weightUnit)}
-          />
-          <Caption>
-            {snapshot.weight.trend !== null
-              ? `Trend ${formatWeight(snapshot.weight.trend, prefs.weightUnit)}`
-              : 'Building a trend'}
-            {snapshot.weight.change !== null ? (
-              <span className={snapshot.weight.change <= 0 ? 'text-mint' : undefined}>
-                {' · '}
-                {snapshot.weight.change > 0 ? '+' : '−'}
-                {Math.abs(kgToDisplay(snapshot.weight.change, prefs.weightUnit)).toFixed(1)}/
-                {snapshot.weight.compareDays}d
-              </span>
-            ) : null}
-          </Caption>
-        </>
+        <div className="flex items-end justify-between gap-2">
+          <div>
+            <Figure
+              value={formatWeight(snapshot.weight.current, prefs.weightUnit, false)}
+              suffix={weightLabel(prefs.weightUnit)}
+            />
+            <p className="mt-0.5 text-[10px] text-slate">
+              {snapshot.weight.change !== null ? (
+                <span className={snapshot.weight.change <= 0 ? 'text-mint' : undefined}>
+                  {snapshot.weight.change > 0 ? '+' : '−'}
+                  {Math.abs(kgToDisplay(snapshot.weight.change, prefs.weightUnit)).toFixed(1)} /{' '}
+                  {snapshot.weight.compareDays}d
+                </span>
+              ) : (
+                'Building a trend'
+              )}
+            </p>
+          </div>
+          <Sparkline values={trends.weight ?? []} category="weight" width={62} height={20} />
+        </div>
       ) : (
         <>
-          <Metric value="—" />
-          <Caption>Log your first weigh-in</Caption>
+          <Figure value="—" />
+          <p className="mt-0.5 text-[10px] text-slate">Log your first weigh-in</p>
         </>
       )}
     </Tile>
-  ) : null;
-
-  /* ------------------------------------------------------------------ pact */
-  cards.popPact = modules.popPact ? (
-    snapshot.pact ? (
-      <Tile
-        href={`/pacts/${snapshot.pact.id}`}
-        label={snapshot.pact.name}
-        accent="rgb(var(--c-coral))"
-        className={pulse('pact')}
-        footer={
-          snapshot.pact.recordedToday ? (
-            <div className="flex-1 rounded-lg border border-mint/25 bg-mint/[0.07] px-2 py-1.5 text-center text-[11px] font-bold text-mint">
-              ✓ Today recorded
-            </div>
-          ) : (
-            <Quick
-              tone="primary"
-              busy={busy === 'pact'}
-              onClick={() =>
-                quick(
-                  'pact',
-                  '/api/pacts',
-                  { action: 'record_day', id: snapshot.pact?.id, itemsConsumed: 0 },
-                  'Day recorded. ⏩'
-                )
-              }
-            >
-              Record today
-            </Quick>
-          )
-        }
-      >
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <Metric
-              value={snapshot.pact.currentStreak}
-              suffix={snapshot.pact.currentStreak === 1 ? 'day' : 'days'}
-            />
-            <Caption>
-              {snapshot.pact.longestStreak > snapshot.pact.currentStreak
-                ? `Best ${snapshot.pact.longestStreak}`
-                : 'Your best run yet'}
-              {snapshot.pact.savedLabel ? ` · ${snapshot.pact.savedLabel}` : ''}
-            </Caption>
-          </div>
-          <Goblin size={44} mood={snapshot.pact.mood} style={snapshot.pact.goblinStyle as GoblinStyle} />
-        </div>
-      </Tile>
-    ) : (
-      <Tile
-        href="/pacts/new"
-        label="My Pacts"
-        accent="rgb(var(--c-coral))"
-        footer={<Quick href="/pacts/new">Create a pact</Quick>}
-      >
-        <div className="flex items-center gap-2">
-          <Goblin size={40} mood="smug" />
-          <div className="min-w-0">
-            <div className="text-sm font-bold text-cream">Pick a goblin</div>
-            <Caption>Soda, scrolling — your call.</Caption>
-          </div>
-        </div>
-      </Tile>
-    )
   ) : null;
 
   /* ---------------------------------------------------------------- vitals */
@@ -556,41 +722,44 @@ export function TodayCards({
     snapshot.vitals.ketones !== null;
 
   cards.vitals = modules.vitals ? (
-    <Tile href="/vitals" label="Vitals" footer={<Quick href="/vitals">+ Add reading</Quick>}>
+    <Tile
+      href="/vitals"
+      label="Vitals"
+      icon="vitals"
+      accent="#B98CFF"
+      collapsed={isCollapsed('vitals')}
+      pinned={isPinned('vitals')}
+      headline={hasVitals ? 'Recorded' : '—'}
+      footer={<Quick href="/vitals">+ Add reading</Quick>}
+    >
       {hasVitals ? (
         <>
-          <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-sm font-extrabold tabular-nums text-cream">
+          <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[13px] font-extrabold tabular-nums text-cream">
             {snapshot.vitals.bloodPressure ? (
               <span>
                 {snapshot.vitals.bloodPressure.systolic}/{snapshot.vitals.bloodPressure.diastolic}
-                <span className="ml-0.5 text-[10px] font-bold text-slate">mmHg</span>
+                <span className="ml-0.5 text-[9px] font-bold text-slate">mmHg</span>
               </span>
             ) : null}
             {snapshot.vitals.sleepMinutes !== null ? (
               <span>
                 {Math.floor(snapshot.vitals.sleepMinutes / 60)}h {snapshot.vitals.sleepMinutes % 60}m
-                <span className="ml-0.5 text-[10px] font-bold text-slate">sleep</span>
+                <span className="ml-0.5 text-[9px] font-bold text-slate">sleep</span>
               </span>
             ) : null}
             {snapshot.vitals.glucose !== null ? (
               <span>
                 {snapshot.vitals.glucose}
-                <span className="ml-0.5 text-[10px] font-bold text-slate">mg/dL</span>
-              </span>
-            ) : null}
-            {snapshot.vitals.ketones !== null ? (
-              <span>
-                {snapshot.vitals.ketones}
-                <span className="ml-0.5 text-[10px] font-bold text-slate">mmol</span>
+                <span className="ml-0.5 text-[9px] font-bold text-slate">mg/dL</span>
               </span>
             ) : null}
           </div>
-          <Caption>Latest readings · informational only</Caption>
+          <p className="mt-0.5 text-[10px] text-slate">Latest · informational only</p>
         </>
       ) : (
         <>
-          <Metric value="—" />
-          <Caption>Nothing recorded lately</Caption>
+          <Figure value="—" />
+          <p className="mt-0.5 text-[10px] text-slate">Nothing recorded lately</p>
         </>
       )}
     </Tile>
@@ -600,11 +769,19 @@ export function TodayCards({
   cards.ruck = modules.rucking ? (
     <Tile
       href="/ruck"
-      label="Pack It Forward"
+      label="Rucking"
+      icon="ruck"
       accent="rgb(var(--c-lime))"
+      collapsed={isCollapsed('ruck')}
+      pinned={isPinned('ruck')}
+      headline={
+        snapshot.packCurrentKg !== null
+          ? `${Math.round(kgToDisplay(snapshot.packCurrentKg, prefs.weightUnit))} ${weightLabel(prefs.weightUnit)}`
+          : '—'
+      }
       footer={<Quick href="/ruck">+ Log a ruck</Quick>}
     >
-      <Metric
+      <Figure
         value={
           snapshot.packCurrentKg !== null
             ? Math.round(kgToDisplay(snapshot.packCurrentKg, prefs.weightUnit))
@@ -612,17 +789,11 @@ export function TodayCards({
         }
         suffix={`${weightLabel(prefs.weightUnit)} pack`}
       />
-      <Caption>
+      <p className="mt-0.5 text-[10px] text-slate">
         {snapshot.ruck
-          ? `Last ${snapshot.ruck.distanceMeters ? `${formatDistance(snapshot.ruck.distanceMeters, prefs.distanceUnit)} · ` : ''}${snapshot.ruck.durationMinutes} min`
+          ? `Last ${snapshot.ruck.durationMinutes} min`
           : 'Tap to log a ruck'}
-      </Caption>
-      {snapshot.percentOfLoss !== null && snapshot.lostKg && snapshot.lostKg > 0 ? (
-        <p className="mt-2 text-[10px] leading-snug text-cream/70">
-          <span className="font-bold text-lime">{snapshot.percentOfLoss}%</span> of what you have
-          lost is weight you now choose to carry.
-        </p>
-      ) : null}
+      </p>
     </Tile>
   ) : null;
 
@@ -631,125 +802,51 @@ export function TodayCards({
     <Tile
       href="/electrolytes"
       label="Electrolytes"
+      icon="electrolytes"
       accent="#E0B33C"
       className={pulse('electrolytes')}
+      collapsed={isCollapsed('electrolytes')}
+      pinned={isPinned('electrolytes')}
+      headline={`${snapshot.electrolyteCount}`}
       footer={
         <Quick
           busy={busy === 'electrolytes'}
           onClick={() =>
-            quick(
-              'electrolytes',
-              '/api/electrolytes',
-              { name: 'Electrolytes', servings: 1 },
-              'Serving logged ⚡'
-            )
+            quick('electrolytes', '/api/electrolytes', { name: 'Electrolytes', servings: 1 }, 'Serving logged')
           }
         >
           + 1 serving
         </Quick>
       }
     >
-      <Metric
+      <Figure
         value={snapshot.electrolyteCount}
         suffix={snapshot.electrolyteCount === 1 ? 'serving' : 'servings'}
       />
-      <Caption>{snapshot.electrolyteCount > 0 ? 'Logged today' : 'Nothing yet today'}</Caption>
+      <p className="mt-0.5 text-[10px] text-slate">
+        {snapshot.electrolyteCount > 0 ? 'Logged today' : 'Nothing yet today'}
+      </p>
     </Tile>
   ) : null;
 
-  /* --------------------------------------------------------------- check-in */
+  /* --------------------------------------------------------------- checkIn */
   cards.checkIn = modules.checkIn ? (
     <Tile
       href="/check-in"
       label="Check-in"
+      icon="checkIn"
+      accent="rgb(var(--c-mint))"
+      collapsed={isCollapsed('checkIn')}
+      pinned={isPinned('checkIn')}
+      headline={snapshot.hasCheckIn ? 'Done' : 'Open'}
       footer={<Quick href="/check-in">{snapshot.hasCheckIn ? 'Review' : 'Write it down'}</Quick>}
     >
-      <Metric value={snapshot.hasCheckIn ? 'Done' : 'Open'} />
-      <Caption>{snapshot.hasCheckIn ? 'Today is written down' : 'How did today go?'}</Caption>
+      <Figure value={snapshot.hasCheckIn ? 'Done' : 'Open'} />
+      <p className="mt-0.5 text-[10px] text-slate">
+        {snapshot.hasCheckIn ? 'Today is written down' : 'How did today go?'}
+      </p>
     </Tile>
   ) : null;
-
-  /* ----------------------------------------------------------------- votes */
-  cards.habits =
-    modules.habits && snapshot.habits.length > 0 ? (
-      <Tile label="Today's Votes" accent="rgb(var(--c-lime))" wide>
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-[11px] font-bold text-slate">
-            {snapshot.votesCast} of {snapshot.votesTotal} cast
-          </span>
-          <div className="h-1.5 w-24 overflow-hidden rounded-full bg-hairline/[0.08]">
-            <div
-              className="h-full rounded-full bg-lime transition-[width] duration-500"
-              style={{
-                width: `${snapshot.votesTotal > 0 ? (snapshot.votesCast / snapshot.votesTotal) * 100 : 0}%`,
-              }}
-            />
-          </div>
-        </div>
-        <ul className="grid gap-0.5 sm:grid-cols-2">
-          {snapshot.habits.map((habit) => {
-            const done = habit.status === 'DONE' || habit.status === 'TINY';
-            return (
-              <li key={habit.id}>
-                <button
-                  onClick={() => toggleHabit(habit.id, habit.status)}
-                  disabled={busy === habit.id}
-                  aria-pressed={done}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-1 py-1.5 text-left transition active:scale-[0.99] disabled:opacity-60"
-                >
-                  <span
-                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 transition ${
-                      done ? 'border-mint bg-mint text-midnight' : 'border-hairline/25 text-transparent'
-                    }`}
-                  >
-                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M20 6 9 17l-5-5" />
-                    </svg>
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className={`block truncate text-[13px] font-semibold ${done ? 'text-cream' : 'text-cream/85'}`}>
-                      {habit.name}
-                      {habit.status === 'TINY' ? (
-                        <span className="ml-1.5 text-[9px] font-bold text-lime">TINY WIN</span>
-                      ) : null}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </Tile>
-    ) : null;
-
-  /* -------------------------------------------------------------- messages */
-  cards.messages = (
-    <>
-      {snapshot.pinnedMessage ? (
-        <Link
-          href="/family-messages"
-          className="ff-card ff-pressable col-span-2 block border-lime/25 bg-lime/[0.04] !p-3.5 lg:col-span-3"
-        >
-          <div className="ff-label mb-1.5 text-lime">📌 From {snapshot.pinnedMessage.sender}</div>
-          <p className="text-[14px] font-semibold leading-relaxed text-cream">
-            &ldquo;{snapshot.pinnedMessage.body}&rdquo;
-          </p>
-        </Link>
-      ) : null}
-      {snapshot.unreadMessages > 0 ? (
-        <Link
-          href="/family-messages"
-          className="ff-card ff-pressable col-span-2 flex items-center gap-2.5 !p-3.5 lg:col-span-3"
-        >
-          <span className="text-lg">💚</span>
-          <span className="min-w-0 flex-1 text-sm font-bold text-cream">
-            {snapshot.unreadMessages} new cheer{snapshot.unreadMessages === 1 ? '' : 's'}
-          </span>
-          <span className="h-2 w-2 shrink-0 rounded-full bg-lime" />
-        </Link>
-      ) : null}
-    </>
-  );
 
   /* ---------------------------------------------------------------- photos */
   cards.photos =
@@ -757,12 +854,17 @@ export function TodayCards({
       <Tile
         href="/forward-focus"
         label="Forward Focus"
+        icon="photo"
+        accent="#7FD4FF"
+        collapsed={isCollapsed('photos')}
+        pinned={isPinned('photos')}
+        headline="Due"
         footer={<Quick href="/forward-focus">+ Take a photo</Quick>}
       >
-        <Metric value="📸" />
-        <Caption>
-          {snapshot.hasPhotos ? 'Time for a new progress photo' : 'Take the picture now.'}
-        </Caption>
+        <Figure value={snapshot.hasPhotos ? 'Due' : 'First one'} />
+        <p className="mt-0.5 text-[10px] leading-snug text-slate">
+          {snapshot.hasPhotos ? 'It has been over a month' : 'Someday you may be glad you have it.'}
+        </p>
       </Tile>
     ) : null;
 
@@ -770,23 +872,64 @@ export function TodayCards({
   cards.quickLinks = (
     <Link
       href="/timeline"
-      className="ff-card ff-pressable col-span-2 flex items-center justify-between !py-3 lg:col-span-3"
+      className="ff-card ff-pressable col-span-2 flex items-center gap-2 !py-2.5 lg:col-span-3"
     >
-      <span className="flex items-center gap-2">
-        <span className="text-base">📋</span>
-        <span className="text-[13px] font-bold text-cream">Today&apos;s timeline</span>
-      </span>
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="text-slate">
-        <path d="m9 18 6-6-6-6" />
-      </svg>
+      <IconBadge name="timeline" color="rgb(var(--c-slate))" size={22} />
+      <span className="flex-1 text-[12px] font-bold text-cream">Today&apos;s timeline</span>
+      <Icon name="chevronRight" size={14} className="text-slate" />
     </Link>
   );
 
+  /* ---------------------------------------------------------------- render */
+
+  // Half-width tiles pair up between the full-width ones. A run with an odd
+  // number of tiles would leave a hole beside its last card, so that card is
+  // widened to fill the row. Done per run, not across the whole list, because
+  // a full-width card in the middle starts the pairing again.
+  const rendered = layout.map((card) => ({ key: card.key, node: cards[card.key] ?? null }));
+  const present = rendered.filter((entry) => entry.node !== null);
+
+  const widen = new Set<string>();
+  let run: string[] = [];
+  const closeRun = () => {
+    if (run.length % 2 === 1) widen.add(run[run.length - 1]);
+    run = [];
+  };
+  for (const entry of present) {
+    if (WIDE_KEYS.has(entry.key)) closeRun();
+    else run.push(entry.key);
+  }
+  closeRun();
+
   return (
-    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
-      {layout.map((key) => (
-        <Fragment key={key}>{cards[key] ?? null}</Fragment>
-      ))}
-    </div>
+    <>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+        {present.map((entry) => (
+          <div
+            key={entry.key}
+            className={
+              WIDE_KEYS.has(entry.key)
+                ? 'col-span-2 lg:col-span-3'
+                : widen.has(entry.key)
+                  ? 'col-span-2 lg:col-span-1'
+                  : ''
+            }
+          >
+            {entry.node}
+          </div>
+        ))}
+      </div>
+
+      <button
+        onClick={onArrange}
+        className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-hairline/[0.1] py-2.5 text-[11px] font-bold text-slate transition hover:text-cream"
+      >
+        <Icon name="drag" size={13} />
+        Arrange your dashboard
+      </button>
+    </>
   );
 }
+
+/** Cards that always take the full width. */
+const ALWAYS_WIDE = new Set(['recap', 'messages', 'challenge', 'habits', 'quickLinks']);

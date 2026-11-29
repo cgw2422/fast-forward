@@ -25,6 +25,7 @@ export async function boot() {
 
   const cron = (await import('node-cron')).default;
   const { runReminderTick } = await import('@/lib/reminders');
+  const { runRecapTick } = await import('@/lib/recap-notify');
 
   let running = false;
 
@@ -35,6 +36,14 @@ export async function boot() {
       const result = await runReminderTick();
       if (result.sent > 0) {
         console.log(`[reminders] checked ${result.checked} users, sent ${result.sent}`);
+      }
+      // The recap rides the same tick rather than needing its own service.
+      const recap = await runRecapTick().catch((error) => {
+        console.error('[recap] tick failed', error);
+        return { built: 0, notified: 0 };
+      });
+      if (recap.notified > 0) {
+        console.log(`[recap] announced ${recap.notified} weekly recaps`);
       }
     } catch (error) {
       console.error('[reminders] tick failed', error);

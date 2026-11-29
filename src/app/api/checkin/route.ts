@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
+import { syncAutoVotesQuietly } from '@/lib/habit-sync';
 import { handler, fail } from '@/lib/api';
 import { logTimeline, removeTimelineFor } from '@/lib/timeline';
 import { evaluateParticipation } from '@/lib/achievements';
@@ -73,6 +74,13 @@ export async function POST(request: Request) {
       title: 'Daily Check-In',
       detail: parts.join(' · ') || null,
       refId: entry.id,
+    });
+
+    await syncAutoVotesQuietly({
+      userId: ctx.user.id,
+      timezone: ctx.timezone,
+      source: 'CHECKIN',
+      when: new Date(),
     });
 
     const achievement = await evaluateParticipation(ctx.user.id);

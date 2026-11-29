@@ -33,14 +33,22 @@ export async function POST(request: Request) {
       return { ok: true, status: null };
     }
 
+    // Ticking by hand makes the vote the person's own, so deleting the
+    // underlying log entry later will not take it away again.
     await prisma.habitCompletion.upsert({
       where: { habitId_date: { habitId: habit.id, date } },
-      update: { status: parsed.data.status, completedAt: new Date(), note: parsed.data.note ?? null },
+      update: {
+        status: parsed.data.status,
+        completedAt: new Date(),
+        note: parsed.data.note ?? null,
+        auto: false,
+      },
       create: {
         habitId: habit.id,
         date,
         status: parsed.data.status,
         note: parsed.data.note ?? null,
+        auto: false,
       },
     });
 

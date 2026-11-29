@@ -511,7 +511,7 @@ function Metric({
   return (
     <div className="rounded-xl bg-midnight py-3">
       <div className={`text-lg font-extrabold ${tone === 'mint' ? 'text-mint' : 'text-cream'}`}>{value}</div>
-      <div className="text-[9px] text-slate/70">{unit}</div>
+      <div className="text-[9px] text-slate">{unit}</div>
       <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-slate">{label}</div>
     </div>
   );

@@ -293,7 +293,7 @@ function Total({ label, value }: { label: string; value: number }) {
     <div className="rounded-xl bg-midnight py-3">
       <div className="text-lg font-extrabold text-cream">{value > 0 ? Math.round(value) : '—'}</div>
       <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-slate">{label}</div>
-      {value > 0 ? <div className="text-[9px] text-slate/70">mg</div> : null}
+      {value > 0 ? <div className="text-[9px] text-slate">mg</div> : null}
     </div>
   );
 }

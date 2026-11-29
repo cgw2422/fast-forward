@@ -87,7 +87,22 @@ export type AppContext = {
  */
 export async function getContext(): Promise<AppContext> {
   const user = await requireOwnerUser();
+  return buildContext(user);
+}
 
+/**
+ * The same context for a named account, with no session involved.
+ *
+ * Only for work the server does on someone's behalf — the weekly recap
+ * builder and the reminder scheduler. It does no authorisation of its own,
+ * so nothing that serves a request may call it.
+ */
+export async function getContextFor(userId: string): Promise<AppContext> {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  return buildContext(user as unknown as SessionUser);
+}
+
+async function buildContext(user: SessionUser): Promise<AppContext> {
   let prefs = await prisma.userPreference.findUnique({ where: { userId: user.id } });
   if (!prefs) {
     prefs = await prisma.userPreference.create({ data: { userId: user.id } });

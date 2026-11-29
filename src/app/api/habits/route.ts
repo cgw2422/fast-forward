@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
 import { handler, fail } from '@/lib/api';
+import { guessAutoSource, isAutoSource } from '@/lib/habit-auto';
 
 const habitFields = {
   name: z.string().min(1).max(80),
@@ -15,7 +16,17 @@ const habitFields = {
   reminderTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
   active: z.boolean().optional(),
+  /** Which logged activity ticks this habit; null keeps it manual. */
+  autoSource: z.string().max(24).nullable().optional(),
+  autoPactId: z.string().max(40).nullable().optional(),
 };
+
+/** Rejects an unknown key rather than storing something that never fires. */
+function cleanSource(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  return isAutoSource(value) ? value : null;
+}
 
 export async function POST(request: Request) {
   const parsed = z.object(habitFields).safeParse(await request.json().catch(() => ({})));
@@ -37,6 +48,13 @@ export async function POST(request: Request) {
         reminderEnabled: parsed.data.reminderEnabled ?? false,
         reminderTime: parsed.data.reminderTime ?? null,
         notes: parsed.data.notes ?? null,
+        // A new habit gets the obvious link offered for it, which the person
+        // can change or clear. Only an explicit choice overrides the guess.
+        autoSource:
+          parsed.data.autoSource === undefined
+            ? guessAutoSource(parsed.data.name)
+            : cleanSource(parsed.data.autoSource) ?? null,
+        autoPactId: parsed.data.autoPactId ?? null,
         sortOrder: count,
       },
     });
@@ -70,6 +88,8 @@ export async function PATCH(request: Request) {
         reminderTime: fields.reminderTime === undefined ? undefined : fields.reminderTime,
         notes: fields.notes === undefined ? undefined : fields.notes,
         active: fields.active ?? undefined,
+        autoSource: cleanSource(fields.autoSource),
+        autoPactId: fields.autoPactId === undefined ? undefined : fields.autoPactId,
       },
     });
     return { ok: true };

@@ -2,6 +2,7 @@
  * Daily completion scoring. Run with: npm run test:day
  */
 import {
+  completionForDay,
   countSlot,
   dayScore,
   doneSlot,
@@ -155,6 +156,31 @@ console.log('\nA tracked day');
     scoreTrackedDay({ ...full, habitsPossible: 0, habitsDone: 0 }, goals, allOn).total,
     6
   );
+}
+
+console.log('\nOne number for the day');
+{
+  const trackers = dayScore([doneSlot('a', 'A', true), doneSlot('b', 'B', false)]);
+
+  // With habits, the ring must read the same as the vote list under it.
+  const withVotes = completionForDay({ done: 3, possible: 5 }, trackers);
+  check('votes win when there are any', withVotes.basis, 'votes');
+  check('and the figures match the list', `${withVotes.met}/${withVotes.total}`, '3/5');
+  check('percentage follows', withVotes.percent, 60);
+
+  // Nothing scheduled: fall back to the trackers rather than showing zero.
+  const noVotes = completionForDay({ done: 0, possible: 0 }, trackers);
+  check('trackers carry it when no votes exist', noVotes.basis, 'trackers');
+  check('and use the tracker figures', `${noVotes.met}/${noVotes.total}`, '1/2');
+
+  const nothing = completionForDay({ done: 0, possible: 0 }, dayScore([]));
+  check('no habits and no trackers', nothing.basis, 'none');
+  check('reads as zero without dividing by zero', nothing.percent, 0);
+
+  const perfect = completionForDay({ done: 4, possible: 4 }, trackers);
+  check('a full set of votes is 100%', perfect.percent, 100);
+  // More ticks than scheduled cannot happen, but must not exceed 100 if it does.
+  check('it never goes over 100', completionForDay({ done: 9, possible: 4 }, trackers).percent, 100);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

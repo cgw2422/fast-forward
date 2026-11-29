@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
+import { syncAutoVotesQuietly } from '@/lib/habit-sync';
 import { handler, fail } from '@/lib/api';
 import { logTimeline } from '@/lib/timeline';
 import { dayKey } from '@/lib/dates';
@@ -118,6 +119,13 @@ export async function POST(request: Request) {
           : `${SOURCE_LABEL[input.source]} ${input.foods.length} foods`,
       detail: `${Math.round(totalCalories)} cal`,
       refId: entryIds[0],
+    });
+
+    await syncAutoVotesQuietly({
+      userId: ctx.user.id,
+      timezone: ctx.timezone,
+      source: 'FOOD',
+      when: date,
     });
 
     const achievement = await evaluateParticipation(ctx.user.id);

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
+import { syncAutoVotesQuietly } from '@/lib/habit-sync';
 import { handler, fail } from '@/lib/api';
 import { logTimeline, removeTimelineFor } from '@/lib/timeline';
 
@@ -65,6 +66,13 @@ export async function POST(request: Request) {
       title: 'Electrolytes',
       detail: `${input.servings} serving${input.servings === 1 ? '' : 's'} · ${name}`,
       refId: entry.id,
+    });
+
+    await syncAutoVotesQuietly({
+      userId: ctx.user.id,
+      timezone: ctx.timezone,
+      source: 'ELECTROLYTES',
+      when,
     });
 
     return { ok: true, entryId: entry.id };

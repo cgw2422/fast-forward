@@ -93,7 +93,7 @@ export function DeleteAccount() {
 
       <Sheet open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Delete your account">
         <div className="space-y-4">
-          <p className="text-sm leading-relaxed text-cream/85">
+          <p className="text-sm leading-relaxed text-cream">
             This permanently deletes your account and everything in it. Type{' '}
             <span className="font-bold text-coral">DELETE MY ACCOUNT</span> to confirm.
           </p>

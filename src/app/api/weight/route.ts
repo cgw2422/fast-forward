@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getContext } from '@/lib/context';
+import { syncAutoVotesQuietly } from '@/lib/habit-sync';
 import { handler, fail } from '@/lib/api';
 import { NotFoundError } from '@/lib/authz';
 import { logTimeline, removeTimelineFor } from '@/lib/timeline';
@@ -37,6 +38,14 @@ export async function POST(request: Request) {
       refId: entry.id,
     });
 
+    // A "log morning weight" vote should not need a second tap.
+    await syncAutoVotesQuietly({
+      userId: ctx.user.id,
+      timezone: ctx.timezone,
+      source: 'WEIGHT',
+      when,
+    });
+
     // Deliberately never comments on direction — an up day is not a failure.
     return { ok: true, entryId: entry.id, message: WEIGHT_COPY.neutral };
   });
@@ -63,6 +72,12 @@ export async function PATCH(request: Request) {
     });
     if (result.count === 0) throw new NotFoundError();
 
+    // An edit can move the entry to another day, so both days are re-judged.
+    const existing = await prisma.weightEntry.findUnique({
+      where: { id: parsed.data.id },
+      select: { loggedAt: true },
+    });
+
     await removeTimelineFor('WEIGHT', parsed.data.id);
     await logTimeline({
       userId: ctx.user.id,
@@ -73,6 +88,16 @@ export async function PATCH(request: Request) {
       refId: parsed.data.id,
     });
 
+    for (const moment of new Set([existing?.loggedAt?.getTime(), (when ?? new Date()).getTime()])) {
+      if (moment === undefined) continue;
+      await syncAutoVotesQuietly({
+        userId: ctx.user.id,
+        timezone: ctx.timezone,
+        source: 'WEIGHT',
+        when: new Date(moment),
+      });
+    }
+
     return { ok: true, message: 'Updated' };
   });
 }
@@ -82,8 +107,21 @@ export async function DELETE(request: Request) {
   if (!id) return fail('Missing id');
   return handler(async () => {
     const ctx = await getContext();
+    // Read the day before the row goes, so the vote can be re-judged.
+    const existing = await prisma.weightEntry.findFirst({
+      where: { id, userId: ctx.user.id },
+      select: { loggedAt: true },
+    });
     await prisma.weightEntry.deleteMany({ where: { id, userId: ctx.user.id } });
     await removeTimelineFor('WEIGHT', id);
+    if (existing) {
+      await syncAutoVotesQuietly({
+        userId: ctx.user.id,
+        timezone: ctx.timezone,
+        source: 'WEIGHT',
+        when: existing.loggedAt,
+      });
+    }
     return { ok: true };
   });
 }
