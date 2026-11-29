@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/auth';
-import { requireOwnerUser, resolveAccess, NotFoundError } from '@/lib/authz';
+import { resolveAccess, NotFoundError } from '@/lib/authz';
+import {
+  encouragementNotification,
+  isAcknowledgement,
+  prepareEncouragement,
+} from '@/lib/encouragement';
 import { handler, fail } from '@/lib/api';
 import { sendOnce } from '@/lib/push';
 
@@ -10,6 +15,8 @@ const MAX_LENGTH = 500;
 const sendSchema = z.object({
   ownerId: z.string(),
   body: z.string().min(1).max(MAX_LENGTH),
+  /** Encouragement is the same row with a kind, so one inbox holds both. */
+  kind: z.enum(['MESSAGE', 'ENCOURAGEMENT']).default('MESSAGE'),
 });
 
 /**
@@ -22,16 +29,27 @@ export async function POST(request: Request) {
 
   return handler(async () => {
     const sender = await requireUser();
-    const { ownerId, body } = parsed.data;
+    const { ownerId, body, kind } = parsed.data;
 
     if (sender.id === ownerId) throw new NotFoundError();
 
+    // A live relationship is the whole permission: you may write to someone
+    // who has chosen to let you see them, and to nobody else.
     const scope = await resolveAccess(sender.id, ownerId);
     if (!scope || scope.role === 'OWNER') throw new NotFoundError();
 
-    const trimmed = body.trim();
+    const prepared = prepareEncouragement(body);
+    if (!prepared) return fail('Write something first', 422);
+    const trimmed = kind === 'ENCOURAGEMENT' ? prepared.body : body.trim();
+
     const message = await prisma.familyMessage.create({
-      data: { ownerId, senderId: sender.id, body: trimmed },
+      data: {
+        ownerId,
+        senderId: sender.id,
+        body: trimmed,
+        kind,
+        preset: kind === 'ENCOURAGEMENT' ? prepared.preset : null,
+      },
     });
 
     // Notify the owner right away. Deliberately not held for quiet hours: this
@@ -39,13 +57,20 @@ export async function POST(request: Request) {
     // Owners can switch it off entirely in notification settings.
     const pref = await prisma.notificationPreference.findUnique({ where: { userId: ownerId } });
     if (pref?.enabled && pref.familyMessagesEnabled) {
-      const firstName = sender.name.split(' ')[0];
+      const firstName = sender.name.split(' ')[0] ?? sender.name;
+      const copy =
+        kind === 'ENCOURAGEMENT'
+          ? encouragementNotification(firstName, trimmed)
+          : {
+              title: `${firstName} sent you a message`,
+              // Long messages get trimmed for the notification shade.
+              body: trimmed.length > 160 ? `${trimmed.slice(0, 157)}…` : trimmed,
+            };
       await sendOnce(ownerId, `family_message:${message.id}`, {
         kind: 'family_message',
-        title: `${firstName} sent you a message`,
-        // Long messages get trimmed for the notification shade.
-        body: trimmed.length > 160 ? `${trimmed.slice(0, 157)}…` : trimmed,
-        url: '/family-messages',
+        title: copy.title,
+        body: copy.body,
+        url: kind === 'ENCOURAGEMENT' ? '/community' : '/family-messages',
         tag: 'ff-family-message',
         renotify: true,
       });
@@ -59,16 +84,23 @@ const ownerActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('mark_read'), messageId: z.string() }),
   z.object({ action: z.literal('mark_all_read') }),
   z.object({ action: z.literal('set_pinned'), messageId: z.string(), pinned: z.boolean() }),
+  // Saying thank you back, with a heart or a word.
+  z.object({ action: z.literal('acknowledge'), messageId: z.string(), reaction: z.string().max(8) }),
+  z.object({ action: z.literal('unacknowledge'), messageId: z.string() }),
   z.object({ action: z.literal('delete'), messageId: z.string() }),
 ]);
 
-/** Owner-side inbox management. Scoped to messages addressed to this owner. */
+/**
+ * Recipient-side inbox management, scoped to messages addressed to this
+ * account. Not gated on tracking anything: someone who stops participating
+ * can still read and answer what was sent to them.
+ */
 export async function PATCH(request: Request) {
   const parsed = ownerActionSchema.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return fail(parsed.error.issues[0].message, 422);
 
   return handler(async () => {
-    const owner = await requireOwnerUser();
+    const owner = await requireUser();
     const input = parsed.data;
 
     if (input.action === 'mark_all_read') {
@@ -91,6 +123,21 @@ export async function PATCH(request: Request) {
       });
     } else if (input.action === 'set_pinned') {
       await prisma.familyMessage.update({ where: { id: message.id }, data: { pinned: input.pinned } });
+    } else if (input.action === 'acknowledge') {
+      if (!isAcknowledgement(input.reaction)) return fail('Not one of the reactions', 422);
+      await prisma.familyMessage.update({
+        where: { id: message.id },
+        data: {
+          acknowledgedAt: message.acknowledgedAt ?? new Date(),
+          reaction: input.reaction,
+          readAt: message.readAt ?? new Date(),
+        },
+      });
+    } else if (input.action === 'unacknowledge') {
+      await prisma.familyMessage.update({
+        where: { id: message.id },
+        data: { acknowledgedAt: null, reaction: null },
+      });
     } else {
       await prisma.familyMessage.delete({ where: { id: message.id } });
     }

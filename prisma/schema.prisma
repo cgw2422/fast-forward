@@ -1177,20 +1177,35 @@ model FamilyInvite {
 }
 
 /// The single write a viewer is allowed: encouragement addressed to their owner.
+/// A message or a piece of encouragement from a supporter to the person they
+/// support. Encouragement is the same row with a kind, so one inbox holds both
+/// and nothing has to be kept in sync.
 model FamilyMessage {
-  id        String    @id @default(cuid())
+  id        String            @id @default(cuid())
   ownerId   String
   senderId  String
   body      String
-  pinned    Boolean   @default(false)
+  kind      FamilyMessageKind @default(MESSAGE)
+  /// Which offered phrase this was, when it was one of them rather than typed.
+  preset    String?
+  pinned    Boolean           @default(false)
   readAt    DateTime?
-  createdAt DateTime  @default(now())
+  /// When the recipient said thank you, and with what.
+  acknowledgedAt DateTime?
+  reaction       String?
+  createdAt      DateTime  @default(now())
 
   owner  User @relation("MessageOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   sender User @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
 
   @@index([ownerId, createdAt])
   @@index([ownerId, pinned])
+  @@index([senderId, createdAt])
+}
+
+enum FamilyMessageKind {
+  MESSAGE
+  ENCOURAGEMENT
 }
 
 // -------------------------------------------------------- progress photos

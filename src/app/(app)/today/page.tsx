@@ -10,6 +10,7 @@ import { DASHBOARD_CARDS, getDashboardLayout } from '@/lib/dashboard';
 import { getProgressSummary } from '@/lib/progress';
 import { getTodayVitals } from '@/lib/vitals-data';
 import { listPacts } from '@/lib/pacts';
+import { supportStrip } from '@/lib/support';
 import { progressFor, vocabularyFor } from '@/lib/pact-config';
 import { recentCheers } from '@/lib/cheers';
 import { availableRecap } from '@/lib/recap-store';
@@ -58,8 +59,20 @@ async function TodayContent() {
   const ctx = await getParticipantContext();
   const now = new Date();
 
-  const [snapshot, food, calorieGoal, membership, layout, vitals, pacts, history, waterPresets, cheers, recap] =
-    await Promise.all([
+  const [
+    snapshot,
+    food,
+    calorieGoal,
+    membership,
+    layout,
+    vitals,
+    pacts,
+    history,
+    waterPresets,
+    cheers,
+    recap,
+    supporting,
+  ] = await Promise.all([
       getTodaySnapshot(ctx),
       getDayTotals(ctx.user.id, now, ctx.timezone),
       getCalorieGoal(ctx.user.id),
@@ -76,6 +89,9 @@ async function TodayContent() {
       }),
       recentCheers(ctx.user.id, new Date(now.getTime() - 7 * 86_400_000), 5),
       availableRecap(ctx.user.id, ctx.timezone),
+      // Anyone can support someone, whether or not they track anything
+      // themselves, so this is not behind a module.
+      supportStrip(ctx.user.id, ctx.timezone),
     ]);
 
   const enabled = {
@@ -332,6 +348,14 @@ async function TodayContent() {
           },
           challenge,
           vitals,
+          supporting: supporting.map((person) => ({
+            id: person.id,
+            name: person.name,
+            streak: person.streak,
+            unitOfTime: person.unitOfTime,
+            goblinStyle: person.goblinStyle,
+            latest: person.latest,
+          })),
           recap: recap
             ? { weekLabel: recap.label, href: `/recap/${recap.weekStart}` }
             : null,

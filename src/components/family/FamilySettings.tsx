@@ -17,6 +17,33 @@ type Member = {
 
 type Invite = { id: string; name: string; expires: string };
 
+/**
+ * The three things an invitation can be for. Supporting and participating are
+ * independent capabilities, so "both" is a real option rather than two
+ * invitations the person has to remember to send.
+ */
+const INVITE_KINDS: {
+  value: 'SUPPORT_ME' | 'PARTICIPATE' | 'BOTH';
+  label: string;
+  hint: string;
+}[] = [
+  {
+    value: 'SUPPORT_ME',
+    label: 'Support me',
+    hint: 'They see what you share and can cheer you on. No tracking of their own.',
+  },
+  {
+    value: 'PARTICIPATE',
+    label: 'Track alongside me',
+    hint: 'They get their own private tracking. They do not see yours.',
+  },
+  {
+    value: 'BOTH',
+    label: 'Both',
+    hint: 'Their own tracking, and they support you too.',
+  },
+];
+
 const ROLE_LABEL: Record<string, string> = {
   ADULT_VIEWER: 'Adult Viewer',
   FAMILY_VIEWER: 'Family Viewer',
@@ -39,7 +66,13 @@ export function FamilySettings({
   const router = useRouter();
   const { toast } = useToast();
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', email: '', role: 'FAMILY_VIEWER' });
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    role: 'FAMILY_VIEWER',
+    // What the invitation is for. "Both" is one invitation, not two.
+    invite: 'SUPPORT_ME' as 'SUPPORT_ME' | 'PARTICIPATE' | 'BOTH',
+  });
   const [editing, setEditing] = useState<Member | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<Member | null>(null);
   const [newCode, setNewCode] = useState<string | null>(null);
@@ -81,10 +114,11 @@ export function FamilySettings({
       name: form.name.trim(),
       email: form.email || undefined,
       role: form.role,
+      invite: form.invite,
     });
     if (data?.code) {
       setNewCode(data.code);
-      setForm({ name: '', email: '', role: 'FAMILY_VIEWER' });
+      setForm({ name: '', email: '', role: 'FAMILY_VIEWER', invite: 'SUPPORT_ME' });
     }
   }
 
@@ -182,12 +216,13 @@ export function FamilySettings({
       ) : null}
 
       <button onClick={() => setInviteOpen(true)} className="ff-btn-primary w-full py-3.5">
-        + Invite family member
+        + Invite someone
       </button>
 
       <p className="px-1 text-[11px] leading-relaxed text-slate">
-        Family members can never change your data — not your fasts, water, weight, habits, goals, photos or settings.
-        The only thing they can do is send you encouragement.
+        Supporters can never change your data — not your fasts, water, weight, habits, goals,
+        photos or settings — and never see your weight, progress photos, food, vitals or journal.
+        What they can do is see what you chose to share and send you encouragement.
       </p>
 
       {/* ---------------------------------------------------------- invite */}
@@ -198,7 +233,7 @@ export function FamilySettings({
           setNewCode(null);
           setNameError(null);
         }}
-        title="Invite family member"
+        title="Invite someone"
       >
         {newCode ? (
           <div className="space-y-4">
@@ -256,7 +291,41 @@ export function FamilySettings({
               />
             </div>
             <div>
-              <label className="ff-label mb-2 block">Role</label>
+              <label className="ff-label mb-2 block">What is this invitation for?</label>
+              <div className="space-y-2">
+                {INVITE_KINDS.map((kind) => (
+                  <button
+                    key={kind.value}
+                    onClick={() => setForm({ ...form, invite: kind.value })}
+                    aria-pressed={form.invite === kind.value}
+                    className={`w-full rounded-xl border p-3 text-left transition ${
+                      form.invite === kind.value
+                        ? 'border-lime bg-lime/[0.08]'
+                        : 'border-white/10 bg-midnight'
+                    }`}
+                  >
+                    <div
+                      className={`text-sm font-bold ${
+                        form.invite === kind.value ? 'text-lime' : 'text-cream'
+                      }`}
+                    >
+                      {kind.label}
+                    </div>
+                    <div className="text-[11px] leading-relaxed text-slate">{kind.hint}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {form.invite === 'PARTICIPATE' ? (
+              <p className="rounded-xl border border-hairline/[0.1] bg-midnight px-3 py-2.5 text-[11px] leading-relaxed text-slate">
+                They will get their own private tracking. Nothing of yours is shared with them,
+                and nothing of theirs with you, unless you each choose to.
+              </p>
+            ) : null}
+
+            <div className={form.invite === 'PARTICIPATE' ? 'hidden' : ''}>
+              <label className="ff-label mb-2 block">What they can see of you</label>
               <div className="space-y-2">
                 {(['ADULT_VIEWER', 'FAMILY_VIEWER'] as const).map((role) => (
                   <button
@@ -286,7 +355,41 @@ export function FamilySettings({
         {editing ? (
           <div className="space-y-4">
             <div>
-              <label className="ff-label mb-2 block">Role</label>
+              <label className="ff-label mb-2 block">What is this invitation for?</label>
+              <div className="space-y-2">
+                {INVITE_KINDS.map((kind) => (
+                  <button
+                    key={kind.value}
+                    onClick={() => setForm({ ...form, invite: kind.value })}
+                    aria-pressed={form.invite === kind.value}
+                    className={`w-full rounded-xl border p-3 text-left transition ${
+                      form.invite === kind.value
+                        ? 'border-lime bg-lime/[0.08]'
+                        : 'border-white/10 bg-midnight'
+                    }`}
+                  >
+                    <div
+                      className={`text-sm font-bold ${
+                        form.invite === kind.value ? 'text-lime' : 'text-cream'
+                      }`}
+                    >
+                      {kind.label}
+                    </div>
+                    <div className="text-[11px] leading-relaxed text-slate">{kind.hint}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {form.invite === 'PARTICIPATE' ? (
+              <p className="rounded-xl border border-hairline/[0.1] bg-midnight px-3 py-2.5 text-[11px] leading-relaxed text-slate">
+                They will get their own private tracking. Nothing of yours is shared with them,
+                and nothing of theirs with you, unless you each choose to.
+              </p>
+            ) : null}
+
+            <div className={form.invite === 'PARTICIPATE' ? 'hidden' : ''}>
+              <label className="ff-label mb-2 block">What they can see of you</label>
               <div className="flex gap-1 rounded-lg bg-midnight p-1">
                 {(['ADULT_VIEWER', 'FAMILY_VIEWER'] as const).map((role) => (
                   <button

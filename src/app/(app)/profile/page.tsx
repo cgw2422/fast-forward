@@ -5,6 +5,7 @@ import { pendingInvitationsFor } from '@/lib/invitations';
 import { LogoutButton } from '@/components/LogoutButton';
 import { LogoMark } from '@/components/brand/Logo';
 import { preferredName } from '@/lib/names';
+import { StartParticipating } from '@/components/settings/StartParticipating';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,10 +47,21 @@ const SECTIONS: Section[] = [
 
 export default async function ProfilePage() {
   const user = await requireUser();
-  const [invitations, relationships] = await Promise.all([
+  const [invitations, relationships, supporting] = await Promise.all([
     pendingInvitationsFor(user.id),
     prisma.familyRelationship.count({ where: { ownerId: user.id, enabled: true } }),
+    prisma.familyRelationship.count({ where: { viewerId: user.id, enabled: true } }),
   ]);
+
+  // Both capabilities are shown, because somebody can be both at once.
+  const roleLine = [
+    user.isParticipant ? 'Participant' : null,
+    supporting > 0 ? `Supporter of ${supporting}` : user.isParticipant ? null : 'Supporter',
+    user.isAdmin ? 'Administrator' : null,
+    user.isParticipant && relationships > 0 ? `sharing with ${relationships}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   const sections = SECTIONS.map((section) => ({
     ...section,
@@ -65,15 +77,11 @@ export default async function ProfilePage() {
             {preferredName(user)}
           </h1>
           <p className="truncate text-xs text-slate">{user.email}</p>
-          <p className="mt-0.5 text-[11px] uppercase tracking-[0.14em] text-slate">
-            {user.isParticipant ? 'Participant' : 'Supporter'}
-            {user.isAdmin ? ' · Administrator' : ''}
-            {user.isParticipant && relationships > 0
-              ? ` · sharing with ${relationships}`
-              : ''}
-          </p>
+          <p className="mt-0.5 text-[11px] uppercase tracking-[0.14em] text-slate">{roleLine}</p>
         </div>
       </header>
+
+      {!user.isParticipant ? <StartParticipating /> : null}
 
       {invitations.length > 0 ? (
         <Link

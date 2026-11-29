@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
+import { requireUser } from '@/lib/auth';
 import { requireOwnerUser, ALL_FAMILY_MODULES, NotFoundError } from '@/lib/authz';
 import { createInvitation } from '@/lib/invitations';
 import { handler, fail } from '@/lib/api';
@@ -13,6 +14,11 @@ const schema = z.discriminatedUnion('action', [
     name: z.string().min(1).max(80),
     email: z.string().email().optional(),
     role: viewerRole,
+    /**
+     * What the invitation is for: someone to support you, someone to track
+     * alongside you, or both at once. "Both" is one invitation, not two.
+     */
+    invite: z.enum(['SUPPORT_ME', 'PARTICIPATE', 'BOTH']).default('SUPPORT_ME'),
   }),
   z.object({ action: z.literal('revoke_invite'), inviteId: z.string() }),
   z.object({ action: z.literal('set_role'), relationshipId: z.string(), role: viewerRole }),
@@ -23,6 +29,9 @@ const schema = z.discriminatedUnion('action', [
     permissions: z.array(z.object({ module: z.enum(ALL_FAMILY_MODULES as [string, ...string[]]), enabled: z.boolean() })),
   }),
   z.object({ action: z.literal('remove'), relationshipId: z.string() }),
+  // The other side of the same relationship: stopping supporting someone.
+  // Available to anybody, because supporting does not require tracking.
+  z.object({ action: z.literal('stop_supporting'), ownerId: z.string() }),
 ]);
 
 /** Every branch scopes by ownerId, so an owner can only ever touch their own family. */
@@ -31,21 +40,35 @@ export async function POST(request: Request) {
   if (!parsed.success) return fail(parsed.error.issues[0].message, 422);
 
   return handler(async () => {
-    const owner = await requireOwnerUser();
     const input = parsed.data;
+
+    // Leaving a relationship you are the viewer of. Not gated on tracking:
+    // a supporter who never logs anything can still walk away.
+    if (input.action === 'stop_supporting') {
+      const me = await requireUser();
+      const deleted = await prisma.familyRelationship.deleteMany({
+        where: { ownerId: input.ownerId, viewerId: me.id },
+      });
+      if (deleted.count === 0) throw new NotFoundError();
+      return { ok: true };
+    }
+
+    const owner = await requireOwnerUser();
 
     switch (input.action) {
       case 'invite': {
         // One invitation system for the whole app: the same hashed, single-use
         // token the admin and challenge invites issue. Acceptance links the
         // supporter to this owner with exactly the modules their role grants.
+        // PARTICIPANT grants the tracking capability; linkToUserId makes
+        // them a supporter of this account. "Both" is simply both.
         const { invitation, code } = await createInvitation({
           createdById: owner.id,
-          kind: 'SUPPORTER',
+          kind: input.invite === 'SUPPORT_ME' ? 'SUPPORTER' : 'PARTICIPANT',
           name: input.name.trim(),
           email: input.email,
           role: input.role,
-          linkToUserId: owner.id,
+          linkToUserId: input.invite === 'PARTICIPATE' ? null : owner.id,
         });
         return { ok: true, code, inviteId: invitation.id };
       }

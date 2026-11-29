@@ -31,6 +31,14 @@ export const DASHBOARD_CARDS: {
   { key: 'electrolytes', label: 'Electrolytes', hint: "Today's servings", module: 'ELECTROLYTES' },
   { key: 'checkIn', label: 'Check-in', hint: 'Whether today is written down', module: 'DAILY_CHECKIN' },
   { key: 'messages', label: 'Family messages', hint: 'Pinned and unread encouragement', conditional: true },
+  // Only for people who actually support someone, so it never takes space on
+  // a dashboard it does not apply to.
+  {
+    key: 'supporting',
+    label: 'People I support',
+    hint: 'Their streaks, and a tap to cheer them on',
+    conditional: true,
+  },
   { key: 'photos', label: 'Forward Focus', hint: 'Progress photo reminders', module: 'PHOTOS', conditional: true },
   { key: 'quickLinks', label: "Today's timeline", hint: 'A link to everything logged today' },
 ];

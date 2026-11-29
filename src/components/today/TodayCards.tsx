@@ -7,6 +7,9 @@ import { Sparkline, StatRing } from '@/components/charts';
 import { FastClock } from '@/components/LiveClock';
 import { Icon, IconBadge, type IconName } from '@/components/ui/Icon';
 import { GoblinCard, type PactCardData } from '@/components/today/GoblinCard';
+import { Goblin, type GoblinStyle } from '@/components/pacts/Goblin';
+import { Avatar } from '@/components/ui/Avatar';
+import { ENCOURAGEMENT_PRESETS } from '@/lib/encouragement';
 import { formatVolume, formatWeight, formatDistance, weightLabel, kgToDisplay } from '@/lib/units';
 import type { VolumeUnit, WeightUnit, DistanceUnit } from '@/lib/units';
 import { useToast } from '@/components/ui/Toast';
@@ -50,6 +53,16 @@ type Snapshot = {
     ketones: number | null;
   };
   recap: { weekLabel: string; href: string } | null;
+  /** The people this account supports. Empty for most accounts. */
+  supporting: {
+    id: string;
+    name: string;
+    streak: number | null;
+    unitOfTime: 'day' | 'week';
+    goblinStyle: string | null;
+    /** Their most recent shared win, if they shared one. */
+    latest: string | null;
+  }[];
 };
 
 type Prefs = { volumeUnit: VolumeUnit; weightUnit: WeightUnit; distanceUnit: DistanceUnit; use24Hour: boolean };
@@ -319,6 +332,65 @@ export function TodayCards({
       <Icon name="chevronRight" size={16} className="text-lime" />
     </Link>
   ) : null;
+
+  /* ------------------------------------------------- people I support */
+  // Deliberately one compact row per person: a dual-role account should not
+  // have to scroll through a second dashboard to cheer someone on.
+  cards.supporting =
+    snapshot.supporting.length > 0 ? (
+      <section className="ff-card col-span-2 !p-3 lg:col-span-3">
+        <div className="mb-1.5 flex items-center gap-2">
+          <IconBadge name="cheer" color="rgb(var(--c-lime))" size={22} />
+          <span className="ff-label flex-1 text-lime">People I support</span>
+          <Link href="/community" className="text-[11px] font-bold text-lime">
+            View all
+          </Link>
+        </div>
+        <ul className="divide-y divide-hairline/[0.06]">
+          {snapshot.supporting.slice(0, 3).map((person) => (
+            <li key={person.id} className="flex items-center gap-2 py-1.5">
+              {person.goblinStyle ? (
+                <Goblin size={26} mood="smug" style={person.goblinStyle as GoblinStyle} />
+              ) : (
+                <Avatar name={person.name} userId={person.id} size={26} />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12px] font-bold text-cream">
+                  {person.name}
+                  {person.streak !== null ? (
+                    <span className="ml-1.5 font-semibold text-slate">
+                      {person.streak} {person.unitOfTime}
+                      {person.streak === 1 ? '' : 's'}
+                    </span>
+                  ) : null}
+                </span>
+                {person.latest ? (
+                  <span className="block truncate text-[10px] text-slate">{person.latest}</span>
+                ) : null}
+              </span>
+              <button
+                disabled={busy === `cheer-${person.id}`}
+                onClick={() =>
+                  quick(
+                    `cheer-${person.id}`,
+                    '/api/family/messages',
+                    {
+                      ownerId: person.id,
+                      kind: 'ENCOURAGEMENT',
+                      body: ENCOURAGEMENT_PRESETS[0],
+                    },
+                    `Sent to ${person.name}`
+                  )
+                }
+                className="shrink-0 rounded-lg border border-lime/40 bg-lime/10 px-2.5 py-1.5 text-[11px] font-bold text-lime transition active:scale-[0.97] disabled:opacity-50"
+              >
+                Cheer
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null;
 
   /* ---------------------------------------------------------- the cheers */
   cards.messages = (
@@ -934,4 +1006,11 @@ export function TodayCards({
 }
 
 /** Cards that always take the full width. */
-const ALWAYS_WIDE = new Set(['recap', 'messages', 'challenge', 'habits', 'quickLinks']);
+const ALWAYS_WIDE = new Set([
+  'recap',
+  'messages',
+  'challenge',
+  'habits',
+  'quickLinks',
+  'supporting',
+]);

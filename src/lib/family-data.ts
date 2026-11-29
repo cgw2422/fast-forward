@@ -2,14 +2,9 @@ import 'server-only';
 import { prisma } from './prisma';
 import { dayRange, todayKey, weekdayIndex } from './dates';
 import { getLoadComparison, getPackStats } from './ruck';
+import { summarisePact } from './pacts';
+import { vocabularyFor } from './pact-config';
 import type { AccessScope } from './authz';
-
-/** Days from the streak anchor to today, inclusive. */
-function pactStreak(streakStart: Date, timezone: string): number {
-  const today = todayKey(timezone);
-  const diff = Math.round((today.getTime() - streakStart.getTime()) / 86_400_000);
-  return Math.max(0, diff + 1);
-}
 
 
 /**
@@ -30,7 +25,6 @@ export async function getFamilySnapshot(scope: AccessScope, timezone: string, no
       has('POP_PACT')
         ? prisma.pact.findMany({
             where: { userId: ownerId, status: 'ACTIVE', shareWithSupporters: true },
-            include: { milestones: { orderBy: { earnedAt: 'desc' }, take: 3 } },
             orderBy: { createdAt: 'asc' },
           })
         : null,
@@ -63,20 +57,36 @@ export async function getFamilySnapshot(scope: AccessScope, timezone: string, no
   const scheduled = (habits ?? []).filter((h) => h.scheduleDays.includes(dow));
   const doneIds = new Set((completions ?? []).filter((c) => c.status !== 'SKIPPED').map((c) => c.habitId));
 
+  // The same statistics the owner sees, so a supporter is never shown a
+  // streak the person themselves does not have. Unrecorded days count for
+  // nobody.
+  const pactSummaries = await Promise.all(
+    (sharedPacts ?? []).map(async (pact) => {
+      const summary = await summarisePact(pact, timezone);
+      return { pact, summary, vocab: vocabularyFor(summary.config) };
+    })
+  );
+  const first = pactSummaries[0];
+
   return {
-    pacts: (sharedPacts ?? []).map((pact) => ({
+    pacts: pactSummaries.map(({ pact, summary, vocab }) => ({
       id: pact.id,
       name: pact.name,
       goblinName: pact.goblinName,
       goblinStyle: pact.goblinStyle,
-      currentStreak: pactStreak(pact.streakStart, timezone),
-      longestStreak: pact.longestStreakDays,
-      trackMoney: pact.trackMoney,
-      milestones: pact.milestones.map((m) => ({ id: m.id, label: m.label, earnedAt: m.earnedAt })),
+      currentStreak: summary.stats.currentStreak,
+      longestStreak: summary.stats.longestStreak,
+      trackMoney: vocab.showMoney,
+      /** "Up to 30 minutes a day", so a supporter sees the real goal. */
+      goalSentence: vocab.targetSentence,
+      unitOfTime: summary.stats.unitOfTime,
+      recordedToday: summary.recordedToday,
+      milestones: summary.milestones
+        .slice(-3)
+        .map((m) => ({ id: m.id, label: m.label, earnedAt: m.earnedAt })),
     })),
-    popStreak: sharedPacts && sharedPacts.length > 0 ? pactStreak(sharedPacts[0]!.streakStart, timezone) : null,
-    promiseKeptToday:
-      sharedPacts && sharedPacts.length > 0 ? pactStreak(sharedPacts[0]!.streakStart, timezone) > 0 : null,
+    popStreak: first ? first.summary.stats.currentStreak : null,
+    promiseKeptToday: first ? first.summary.recordedToday : null,
     walkMinutes: walks ? (walks._sum.minutes ?? 0) : null,
     walkMeters: walks ? (walks._sum.distanceMeters ?? 0) : null,
     latestRuck: rucks
