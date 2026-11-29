@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/auth';
 import { listWatchableOwners, resolveAccess } from '@/lib/authz';
 import { getFamilySnapshot } from '@/lib/family-data';
+import { getActiveChallenge, challengeProgress } from '@/lib/challenge';
 import { FamilyDashboard } from '@/components/family/FamilyDashboard';
 import { formatDate } from '@/lib/dates';
 
@@ -24,11 +25,20 @@ export default async function FamilyPage({
   const scope = await resolveAccess(user.id, selected.ownerId);
   if (!scope) return <NoAccess isParticipant={user.isParticipant} />;
 
-  const [snapshot, prefs, unreadFromMe] = await Promise.all([
+  const [snapshot, prefs, unreadFromMe, membership] = await Promise.all([
     getFamilySnapshot(scope, user.timezone),
     prisma.userPreference.findUnique({ where: { userId: selected.ownerId } }),
     prisma.familyMessage.count({ where: { ownerId: selected.ownerId, senderId: user.id } }),
+    getActiveChallenge(selected.ownerId),
   ]);
+
+  // The challenge day is common knowledge among everyone in it, so it is shown
+  // without needing a module permission.
+  const progress = membership ? challengeProgress(membership.challenge, user.timezone) : null;
+  const challengeDay =
+    progress?.hasStarted && !progress.hasEnded
+      ? `Day ${progress.dayNumber} of ${progress.totalDays}`
+      : null;
 
   const firstName = selected.ownerName.split(' ')[0];
 
@@ -40,6 +50,7 @@ export default async function FamilyPage({
       role={scope.role}
       owners={owners.map((o) => ({ id: o.ownerId, name: o.ownerName.split(' ')[0] }))}
       messagesSent={unreadFromMe}
+      challengeDay={challengeDay}
       units={{
         weight: prefs?.weightUnit ?? 'LB',
         distance: prefs?.distanceUnit ?? 'MI',

@@ -93,7 +93,7 @@ export function CommunityFeed({
   }
 
   return (
-    <div className="space-y-3 pb-28">
+    <div className="space-y-3 pb-28 lg:max-w-2xl">
       <div className="grid grid-cols-2 gap-2">
         <Card href="/settings/family" className="py-3">
           <div className="ff-label">People</div>

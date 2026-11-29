@@ -51,13 +51,21 @@ export async function getContext(): Promise<AppContext> {
   }
 
   let settings = await prisma.moduleSetting.findMany({ where: { userId: user.id } });
-  if (settings.length === 0) {
+
+  // Backfill any module the account is missing, not just the first-run case:
+  // an account created before a module existed would otherwise never see it,
+  // and the module would silently stay off with no row to switch on.
+  const known = new Set(settings.map((s) => s.module));
+  const missing = DEFAULT_MODULES.map((m, i) => ({ ...m, sortOrder: i })).filter(
+    (m) => !known.has(m.module)
+  );
+  if (missing.length > 0) {
     await prisma.moduleSetting.createMany({
-      data: DEFAULT_MODULES.map((m, i) => ({
+      data: missing.map((m) => ({
         userId: user.id,
         module: m.module,
         enabled: m.enabled,
-        sortOrder: i,
+        sortOrder: m.sortOrder,
       })),
       skipDuplicates: true,
     });

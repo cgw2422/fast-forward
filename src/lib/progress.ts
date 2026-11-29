@@ -2,6 +2,7 @@ import 'server-only';
 import { prisma } from './prisma';
 import type { AppContext } from './context';
 import { dayKey, todayKey, ymd } from './dates';
+import { habitConsistency, habitRate } from './habit-math';
 import { getCalorieGoal } from './food';
 
 export type DayPoint = {
@@ -79,11 +80,11 @@ export async function getProgressSummary(
       }),
       prisma.habit.findMany({
         where: { userId: ctx.user.id, active: true },
-        select: { id: true, createdAt: true },
+        select: { id: true, createdAt: true, scheduleDays: true },
       }),
       prisma.habitCompletion.findMany({
         where: {
-          habit: { userId: ctx.user.id },
+          habit: { userId: ctx.user.id, active: true },
           date: { gte: start, lte: endDay },
           status: 'DONE',
         },
@@ -153,16 +154,22 @@ export async function getProgressSummary(
     // Last weigh-in of the day wins; entries arrive in ascending order.
     point.weightKg = entry.weightKg;
   }
-  for (const log of habitLogs) {
-    const point = touch(log.date);
-    if (point) point.habitsDone += 1;
-  }
-  for (const key of order) {
-    const point = byDay.get(key);
+  // A habit only counts on the weekdays it is scheduled for, and only from the
+  // day it was created — otherwise a new habit would retroactively look missed.
+  const habitDays = habitConsistency(
+    habits.map((h) => ({
+      id: h.id,
+      createdDay: dayKey(h.createdAt, ctx.timezone),
+      scheduleDays: h.scheduleDays,
+    })),
+    habitLogs.map((log) => ({ date: ymd(log.date, 'UTC'), habitId: log.habitId })),
+    order
+  );
+  for (const row of habitDays) {
+    const point = byDay.get(row.date);
     if (!point) continue;
-    const dayDate = new Date(`${key}T00:00:00.000Z`);
-    // A habit cannot be missed before it existed.
-    point.habitsPossible = habits.filter((h) => dayKey(h.createdAt, ctx.timezone) <= dayDate).length;
+    point.habitsDone = row.done;
+    point.habitsPossible = row.possible;
   }
   for (const fast of fasts) {
     if (!fast.endAt) continue;
@@ -192,8 +199,6 @@ export async function getProgressSummary(
       d.walkMinutes !== null ||
       d.checkedIn
   );
-  const habitPossible = days.reduce((sum, d) => sum + d.habitsPossible, 0);
-  const habitDone = days.reduce((sum, d) => sum + d.habitsDone, 0);
   const weighed = days
     .filter((d): d is DayPoint & { weightKg: number } => d.weightKg !== null)
     .map((d) => d.weightKg);
@@ -207,7 +212,7 @@ export async function getProgressSummary(
       daysWithAnyLog: logged.length,
       daysLoggedFood: days.filter((d) => d.calories !== null).length,
       checkIns: days.filter((d) => d.checkedIn).length,
-      habitRate: habitPossible === 0 ? 0 : habitDone / habitPossible,
+      habitRate: habitRate(habitDays),
       weighIns: weighed.length,
       photos,
     },

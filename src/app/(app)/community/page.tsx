@@ -2,7 +2,6 @@ import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/auth';
 import { buildFeed } from '@/lib/community';
 import { formatDate } from '@/lib/dates';
-import { PageHeader } from '@/components/PageHeader';
 import { CommunityFeed } from '@/components/community/CommunityFeed';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +16,10 @@ export default async function CommunityPage() {
 
   return (
     <>
-      <PageHeader title="Community" subtitle="Your people, and how it's going." backHref="/today" />
+      <header className="pb-4 pt-7 safe-top">
+        <h1 className="text-2xl font-extrabold tracking-tight text-cream">Community</h1>
+        <p className="mt-1 text-sm text-slate">Your people, and how it&apos;s going.</p>
+      </header>
       <CommunityFeed
         canPost={me.isParticipant}
         unreadMessages={unreadMessages}

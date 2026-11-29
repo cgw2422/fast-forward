@@ -105,14 +105,14 @@ export function ProgressView({
         ))}
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-2">
+      <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
         <Stat label="Days logged" value={`${participation.daysWithAnyLog}/${windowDays}`} hint="Showing up counts" />
         <Stat label="Habit follow-through" value={`${Math.round(participation.habitRate * 100)}%`} hint="Of scheduled tiny wins" />
         <Stat label="Check-ins" value={String(participation.checkIns)} hint="Reflections written" />
         <Stat label="Photos" value={String(participation.photos)} hint="Private unless you share" />
       </div>
 
-      <div className="mb-3 flex gap-1.5">
+      <div className="mb-3 flex gap-1.5 lg:max-w-md">
         {(
           [
             ['consistency', 'Consistency'],
@@ -143,7 +143,7 @@ export function ProgressView({
           }
         />
       ) : tab === 'consistency' ? (
-        <div className="space-y-3">
+        <div className="grid gap-3 lg:grid-cols-2">
           {modules.habits ? (
             <ChartCard title="Habit follow-through" hint="Share of scheduled tiny wins completed">
               <ResponsiveContainer width="100%" height={170}>
@@ -194,7 +194,7 @@ export function ProgressView({
           ) : null}
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="grid gap-3 lg:grid-cols-2">
           {modules.weight ? (
             <ChartCard
               title="Weight"

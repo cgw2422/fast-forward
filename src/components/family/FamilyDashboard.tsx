@@ -46,6 +46,7 @@ export function FamilyDashboard({
   units,
   snapshot,
   messagesSent,
+  challengeDay,
 }: {
   ownerId: string;
   ownerName: string;
@@ -55,8 +56,21 @@ export function FamilyDashboard({
   units: { weight: WeightUnit; distance: DistanceUnit };
   snapshot: Snapshot;
   messagesSent: number;
+  /** e.g. "Day 12 of 90" — omitted when they are not in a challenge. */
+  challengeDay?: string | null;
 }) {
   const router = useRouter();
+  // Everything in the snapshot is permission-filtered server-side, so an empty
+  // snapshot means nothing has been shared rather than nothing has happened.
+  const nothingShared =
+    snapshot.popStreak === null &&
+    snapshot.walkMinutes === null &&
+    snapshot.latestRuck === null &&
+    snapshot.packCurrentKg === null &&
+    snapshot.weightLostKg === null &&
+    snapshot.habits.length === 0 &&
+    snapshot.photos.length === 0 &&
+    snapshot.achievements.length === 0;
   const { toast } = useToast();
   const [composerOpen, setComposerOpen] = useState(false);
   const [message, setMessage] = useState('');
@@ -100,6 +114,16 @@ export function FamilyDashboard({
         </div>
       </header>
 
+      {challengeDay ? (
+        <div className="ff-card mb-3 flex items-center justify-between gap-3">
+          <div>
+            <div className="ff-label">Challenge</div>
+            <div className="mt-0.5 text-sm font-bold text-cream">{challengeDay}</div>
+          </div>
+          <span className="text-xl">🎯</span>
+        </div>
+      ) : null}
+
       {owners.length > 1 ? (
         <div className="mb-4 flex gap-1 rounded-xl bg-surface p-1">
           {owners.map((o) => (
@@ -113,6 +137,17 @@ export function FamilyDashboard({
               {o.name}
             </button>
           ))}
+        </div>
+      ) : null}
+
+      {nothingShared ? (
+        <div className="ff-card text-center">
+          <div className="text-2xl">🔒</div>
+          <p className="mt-2 text-sm font-semibold text-cream">{ownerName} hasn&apos;t shared anything yet</p>
+          <p className="mt-1 text-[12px] leading-relaxed text-slate">
+            They choose what you can see, module by module, in their own settings. You can still send
+            encouragement — that always gets through.
+          </p>
         </div>
       ) : null}
 
