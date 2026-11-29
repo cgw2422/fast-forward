@@ -896,10 +896,54 @@ export function StepDailyGoals(props: StepProps) {
 /* -------------------------------------------------------------- step 7 */
 
 export function StepSharing(
-  props: StepProps & { hasChallenge: boolean; isSupporter: boolean }
+  props: StepProps & {
+    hasChallenge: boolean;
+    isSupporter: boolean;
+    pendingInvitations: { id: string; from: string; kind: string; challenge: string | null }[];
+  }
 ) {
-  const { draft, patch, next, back, stepNumber, totalSteps, busy, hasChallenge, isSupporter } = props;
+  const {
+    draft,
+    patch,
+    next,
+    back,
+    stepNumber,
+    totalSteps,
+    busy,
+    hasChallenge,
+    isSupporter,
+    pendingInvitations,
+  } = props;
   const sharing = new Set<SharingKey>(draft.sharing ?? []);
+  const [invitations, setInvitations] = useState(pendingInvitations);
+  const [inviteName, setInviteName] = useState('');
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
+
+  async function acceptInvitation(id: string) {
+    const response = await fetch('/api/invitations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'accept_pending', invitationId: id }),
+    });
+    if (response.ok) setInvitations((list) => list.filter((i) => i.id !== id));
+  }
+
+  async function createInvite() {
+    if (!inviteName.trim()) return;
+    setInviteBusy(true);
+    const response = await fetch('/api/family', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'invite', name: inviteName.trim(), role: 'ADULT_VIEWER' }),
+    });
+    setInviteBusy(false);
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data?.code) {
+      setInviteLink(`${window.location.origin}/signup?invite=${data.code}`);
+      setInviteName('');
+    }
+  }
 
   function toggle(key: SharingKey) {
     const nextSet = new Set(sharing);
@@ -923,6 +967,31 @@ export function StepSharing(
       busy={busy}
       nextLabel="Review"
     >
+      {invitations.length > 0 ? (
+        <div className="rounded-2xl border border-lime/25 bg-lime/[0.07] p-4">
+          <div className="ff-label text-lime">Waiting for you</div>
+          {invitations.map((invitation) => (
+            <div key={invitation.id} className="mt-2">
+              <p className="text-[14px] font-semibold text-cream">
+                {invitation.from}{' '}
+                {invitation.challenge
+                  ? `invited you to ${invitation.challenge}`
+                  : invitation.kind === 'PARTICIPANT'
+                    ? 'invited you to track alongside them'
+                    : 'invited you to follow their progress'}
+              </p>
+              <button
+                type="button"
+                onClick={() => acceptInvitation(invitation.id)}
+                className="ff-btn-primary mt-2 w-full py-2.5 text-xs"
+              >
+                Accept
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       {!isSupporter ? (
         <>
           <div>
@@ -952,6 +1021,48 @@ export function StepSharing(
               sends you a challenge invitation it will be waiting under Profile → Invitations.
             </PrivacyNote>
           ) : null}
+
+          <div className="rounded-2xl border border-hairline/[0.08] bg-surface p-4">
+            <div className="ff-label mb-1.5">Invite someone to cheer you on</div>
+            <p className="mb-3 text-[12px] leading-relaxed text-slate">
+              Optional, and you can do it later. They see only what you switched on above.
+            </p>
+            {inviteLink ? (
+              <>
+                <code className="block select-all break-all rounded-xl bg-midnight px-3 py-2.5 text-[11px] font-bold text-lime">
+                  {inviteLink}
+                </code>
+                <p className="mt-2 text-[11px] text-slate">
+                  Send them this link. It works once and it is only shown now.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setInviteLink(null)}
+                  className="ff-btn-ghost mt-1 w-full py-2 text-xs"
+                >
+                  Invite someone else
+                </button>
+              </>
+            ) : (
+              <div className="flex gap-2">
+                <input
+                  className="ff-input flex-1"
+                  placeholder="Their name"
+                  aria-label="Name of the person to invite"
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                />
+                <button
+                  type="button"
+                  disabled={inviteBusy || !inviteName.trim()}
+                  onClick={createInvite}
+                  className="ff-btn-secondary shrink-0 px-4"
+                >
+                  Invite
+                </button>
+              </div>
+            )}
+          </div>
         </>
       ) : null}
 

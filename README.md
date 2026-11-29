@@ -14,6 +14,7 @@ phone's dark mode is not what you want.
 
 | Area | What it does |
 |---|---|
+| **Setup** | An eight-screen wizard on first sign-in that personalises the whole app: profile, metabolic details, goals, an evidence-based calorie estimate, which of 31 tracking modules you want, daily targets, sharing and reminders. Autosaves, resumes, and can be run again from Settings. |
 | **Today** | Live dashboard — fast clock, Pop Pact streak, hydration, walking, weight, and Today's Votes. Cards appear and disappear with your tracking modules. |
 | **The Fast Lane** | Presets (16:8 → 48h), custom durations, backdated starts, optional targets, extended-fast day counting, milestone history, stats and charts. No failure state. |
 | **The Pop Pact** | First-class streak feature with milestones, custom reasons, honest slip logging, and the Fizz Emergency craving screen. |
@@ -43,6 +44,12 @@ phone's dark mode is not what you want.
 
 Family members get their own login and a read-only view of exactly what you
 choose to share.
+
+**Setup decides what the app is.** The wizard's module choices are not a
+cosmetic preference: they drive the dashboard cards, the Log hub, the quick-log
+buttons, which reminders can fire, which charts and report lines appear, and
+which questions the daily check-in asks. Switching a module off hides the
+feature and keeps every row already logged.
 
 **Capabilities, not account types.** An account carries three independent
 booleans:
@@ -203,12 +210,12 @@ These rules are covered by `tests/reminders.test.ts`.
 ## Tests
 
 ```bash
-npm run test           # reminders, food maths, progress maths, authorization units
+npm run test           # reminders, food, progress, energy maths, authorization units
 npm run test:authz     # authorization units only (needs DATABASE_URL)
 npm run test:http      # authorization over HTTP (see below)
 ```
 
-`npm run test` runs 83 checks with no server and no database writes.
+`npm run test` runs 126 checks with no server and no database writes.
 
 The HTTP suite needs a server on a **throwaway database**, because it creates
 its own accounts and the first one bootstraps as administrator — the same path
@@ -224,7 +231,7 @@ BASE_URL=http://localhost:3000 npm run test:http
 localhost, so it cannot weaken the deployed service.)
 
 Authorization is treated as a security requirement, not an optional extra. The
-74 HTTP checks prove that a supporter cannot start a fast or log water, food,
+85 HTTP checks prove that a supporter cannot start a fast or log water, food,
 weight, walks, rucks, vitals, habits, workouts or check-ins; cannot change
 tracking preferences, notification settings or module toggles, though they can
 rename their own account; cannot export data, download a report or reorder a
@@ -266,11 +273,12 @@ npm run dev
 | `npm run dev` | Dev server |
 | `npm run build` | Generate the Prisma client and build |
 | `npm run start` | Apply migrations, then start (Railway's start command) |
-| `npm run test` | Reminders, food maths, progress maths, authorization units |
+| `npm run test` | Reminders, food maths, progress maths, energy maths, authorization units |
 | `npm run test:http` | Authorization over HTTP, against a throwaway database |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run db:push` | Push the schema |
-| `npm run db:seed` | Seed an account + the Pop Pact |
+| `npm run db:seed` | Seed the first participant + administrator |
+| `npm run test:energy` | The calorie estimate and its safety rules |
 | `npm run genkeys` | Generate VAPID keys |
 
 ---
@@ -293,6 +301,33 @@ your weight, calories or fasting times.
 
 There are no leaderboards. Three people in the same challenge see each other's
 day count and whatever each has chosen to share, and nothing ranks them.
+
+## The calorie estimate
+
+`src/lib/energy.ts` holds every number and every safety rule, as pure
+functions with no database behind them, so they can be unit tested
+(`npm run test:energy`, 43 checks) and run live in the browser as someone
+types.
+
+Resting energy comes from Mifflin-St Jeor, multiplied by an activity factor
+for an estimate of daily expenditure. Any deficit is taken from there, through
+three guards applied in order and each explained on screen:
+
+1. The weekly rate is capped at ~1 lb (0.9 kg).
+2. The deficit may not exceed a quarter of maintenance.
+3. Absolute floors of 1,200 kcal (female) and 1,500 kcal (male).
+
+The estimate is **withheld entirely** — not guessed — when age, height, weight
+or the metabolic sex term is missing, and for anyone under 18 or pregnant or
+breastfeeding, who are pointed to a clinician instead. A goal that cannot fit
+the time asked for is answered with a longer timeline, never a lower target,
+and the explanation states outright that fasting is not a way to hit a calorie
+number.
+
+A target is never lowered automatically. When someone's weight moves far
+enough that a calculated estimate has drifted, the goals screen *offers* a
+recalculation and waits to be accepted. A number from a clinician is never
+recalculated at all.
 
 ## Database migrations
 

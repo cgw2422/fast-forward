@@ -66,7 +66,7 @@ export async function createInvitation(input: CreateInvitationInput) {
 export async function peekInvitation(code: string) {
   const invitation = await prisma.invitation.findUnique({
     where: { tokenHash: hashToken(code) },
-    include: { createdBy: { select: { name: true } } },
+    include: { createdBy: { select: { name: true, displayName: true } } },
   });
   if (!invitation) return null;
   if (invitation.status !== 'PENDING') return null;
@@ -170,7 +170,7 @@ export async function declineInvitation(invitationId: string, userId: string) {
 export async function pendingInvitationsFor(userId: string) {
   return prisma.invitation.findMany({
     where: { targetUserId: userId, status: 'PENDING', expiresAt: { gt: new Date() } },
-    include: { createdBy: { select: { name: true } } },
+    include: { createdBy: { select: { name: true, displayName: true } } },
     orderBy: { createdAt: 'desc' },
   });
 }
@@ -209,5 +209,5 @@ export async function consumePasswordReset(rawToken: string, newPasswordHash: st
 }
 
 export type InvitationWithCreator = Prisma.InvitationGetPayload<{
-  include: { createdBy: { select: { name: true } } };
+  include: { createdBy: { select: { name: true, displayName: true } } };
 }>;

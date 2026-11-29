@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { DEFAULT_MODULES } from '@/lib/context';
 import { loadOnboarding } from '@/lib/onboarding-wizard';
 import { getActiveChallenge, challengeProgress } from '@/lib/challenge';
+import { pendingInvitationsFor } from '@/lib/invitations';
+import { preferredName } from '@/lib/names';
 import { OnboardingWizard } from '@/components/onboarding/OnboardingWizard';
 
 export const dynamic = 'force-dynamic';
@@ -21,10 +23,23 @@ export default async function WelcomePage({
   // you deliberately asked to go through it again from Settings.
   if (!needed && again !== '1') redirect(user.isParticipant ? '/today' : '/people');
 
-  const [membership, avatar] = await Promise.all([
+  const [membership, avatar, invitations] = await Promise.all([
     getActiveChallenge(user.id),
     prisma.user.findUnique({ where: { id: user.id }, select: { avatarKey: true } }),
+    pendingInvitationsFor(user.id),
   ]);
+
+  const challengeNames = new Map<string, string>();
+  const invitedChallengeIds = invitations
+    .map((i) => i.challengeId)
+    .filter((id): id is string => Boolean(id));
+  if (invitedChallengeIds.length > 0) {
+    const challenges = await prisma.challenge.findMany({
+      where: { id: { in: invitedChallengeIds } },
+      select: { id: true, name: true },
+    });
+    for (const challenge of challenges) challengeNames.set(challenge.id, challenge.name);
+  }
 
   const progress = membership ? challengeProgress(membership.challenge, user.timezone) : null;
 
@@ -42,6 +57,14 @@ export default async function WelcomePage({
       }))}
       challengeDays={progress?.totalDays ?? null}
       hasChallenge={Boolean(membership)}
+      pendingInvitations={invitations.map((invitation) => ({
+        id: invitation.id,
+        from: preferredName(invitation.createdBy),
+        kind: invitation.kind,
+        challenge: invitation.challengeId
+          ? (challengeNames.get(invitation.challengeId) ?? null)
+          : null,
+      }))}
     />
   );
 }

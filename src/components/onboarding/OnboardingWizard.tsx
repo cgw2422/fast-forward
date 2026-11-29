@@ -30,6 +30,7 @@ export function OnboardingWizard({
   catalogue,
   challengeDays,
   hasChallenge,
+  pendingInvitations,
 }: {
   initialDraft: OnboardingDraft;
   firstName: string;
@@ -38,6 +39,7 @@ export function OnboardingWizard({
   catalogue: { module: string; label: string; group: string; hint?: string }[];
   challengeDays: number | null;
   hasChallenge: boolean;
+  pendingInvitations: { id: string; from: string; kind: string; challenge: string | null }[];
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -128,7 +130,14 @@ export function OnboardingWizard({
   if (step === 5) return <StepModules {...shared} catalogue={catalogue} />;
   if (step === 6) return <StepDailyGoals {...shared} />;
   if (step === 7) {
-    return <StepSharing {...shared} hasChallenge={hasChallenge} isSupporter={draft.role === 'SUPPORTER'} />;
+    return (
+      <StepSharing
+        {...shared}
+        hasChallenge={hasChallenge}
+        isSupporter={draft.role === 'SUPPORTER'}
+        pendingInvitations={pendingInvitations}
+      />
+    );
   }
 
   return (
