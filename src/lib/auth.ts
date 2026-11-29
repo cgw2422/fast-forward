@@ -65,7 +65,12 @@ export type SessionUser = {
   email: string;
   name: string;
   timezone: string;
+  /** Deprecated; capabilities below are authoritative. */
   accountType: 'OWNER' | 'VIEWER';
+  isParticipant: boolean;
+  isAdmin: boolean;
+  isActive: boolean;
+  theme: string;
 };
 
 export async function getSessionUser(): Promise<SessionUser | null> {
@@ -83,7 +88,21 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 
   const session = await prisma.session.findUnique({
     where: { tokenHash: hashToken(payload.t) },
-    include: { user: { select: { id: true, email: true, name: true, timezone: true, accountType: true } } },
+    include: {
+      user: {
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          timezone: true,
+          accountType: true,
+          isParticipant: true,
+          isAdmin: true,
+          isActive: true,
+          theme: true,
+        },
+      },
+    },
   });
 
   if (!session || session.userId !== payload.uid) return null;
@@ -91,6 +110,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     await prisma.session.delete({ where: { id: session.id } }).catch(() => {});
     return null;
   }
+  // A deactivated account keeps its data but cannot act.
+  if (!session.user.isActive) return null;
   return session.user;
 }
 

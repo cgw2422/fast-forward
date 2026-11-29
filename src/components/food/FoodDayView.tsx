@@ -1,0 +1,552 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { Sheet, ConfirmDialog } from '@/components/ui/Sheet';
+import { useToast } from '@/components/ui/Toast';
+import { ProgressRing } from '@/components/ui/ProgressRing';
+
+type Entry = {
+  id: string;
+  name: string;
+  brand: string | null;
+  slot: string;
+  servings: number;
+  calories: number;
+  protein: number | null;
+  time: string;
+};
+
+type QuickFood = {
+  id: string;
+  name: string;
+  brand: string | null;
+  calories: number;
+  servingSize: string | null;
+  isFavorite: boolean;
+};
+
+type Totals = {
+  calories: number;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+  fiber: number | null;
+  sodium: number | null;
+};
+
+const SLOTS = [
+  { key: 'BREAKFAST', label: 'Breakfast', icon: '🌅' },
+  { key: 'LUNCH', label: 'Lunch', icon: '🥗' },
+  { key: 'DINNER', label: 'Dinner', icon: '🍽' },
+  { key: 'SNACK', label: 'Snacks', icon: '🍎' },
+] as const;
+
+const EMPTY_FORM = {
+  name: '',
+  brand: '',
+  calories: '',
+  servingSize: '',
+  protein: '',
+  carbs: '',
+  fat: '',
+  fiber: '',
+  sodium: '',
+  servings: '1',
+};
+
+export function FoodDayView({
+  date,
+  isToday,
+  goal,
+  totals,
+  entries,
+  quickFoods,
+}: {
+  date: string;
+  isToday: boolean;
+  goal: { calories: number; protein: number | null };
+  totals: Totals;
+  entries: Entry[];
+  quickFoods: QuickFood[];
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [activeSlot, setActiveSlot] = useState<string>('BREAKFAST');
+  const [tab, setTab] = useState<'quick' | 'search' | 'new'>('quick');
+  const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<QuickFood[]>([]);
+  const [editing, setEditing] = useState<Entry | null>(null);
+  const [servingsDraft, setServingsDraft] = useState('1');
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [copyFrom, setCopyFrom] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const remaining = Math.max(0, goal.calories - Math.round(totals.calories));
+  const over = Math.round(totals.calories) - goal.calories;
+  const progress = goal.calories > 0 ? totals.calories / goal.calories : 0;
+
+  const bySlot = useMemo(() => {
+    const map = new Map<string, Entry[]>();
+    for (const slot of SLOTS) map.set(slot.key, []);
+    for (const entry of entries) map.get(entry.slot)?.push(entry);
+    return map;
+  }, [entries]);
+
+  // Debounced library search.
+  useEffect(() => {
+    if (tab !== 'search') return;
+    const id = setTimeout(async () => {
+      const response = await fetch(`/api/food/library?q=${encodeURIComponent(query)}&mode=name`);
+      if (response.ok) setResults((await response.json()).items ?? []);
+    }, 220);
+    return () => clearTimeout(id);
+  }, [query, tab]);
+
+  async function post(body: Record<string, unknown>, success?: string) {
+    setBusy(true);
+    const response = await fetch('/api/food', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, date, slot: activeSlot }),
+    });
+    const data = await response.json().catch(() => ({}));
+    setBusy(false);
+    if (!response.ok) {
+      toast(data.error ?? 'Could not log that', 'error');
+      return false;
+    }
+    toast(success ?? (data.calories !== undefined ? `+${data.calories} cal` : 'Logged'));
+    router.refresh();
+    return true;
+  }
+
+  async function logNew() {
+    const calories = Number(form.calories);
+    if (!form.name.trim() || !Number.isFinite(calories)) {
+      toast('Name and calories are required', 'error');
+      return;
+    }
+    const num = (v: string) => (v.trim() === '' ? null : Number(v));
+    const ok = await post({
+      name: form.name.trim(),
+      brand: form.brand || null,
+      calories,
+      servingSize: form.servingSize || null,
+      protein: num(form.protein),
+      carbs: num(form.carbs),
+      fat: num(form.fat),
+      fiber: num(form.fiber),
+      sodium: num(form.sodium),
+      servings: Number(form.servings) || 1,
+    });
+    if (ok) {
+      setForm({ ...EMPTY_FORM });
+      setAddOpen(false);
+    }
+  }
+
+  async function updateEntry() {
+    if (!editing) return;
+    setBusy(true);
+    const response = await fetch('/api/food', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: editing.id, servings: Number(servingsDraft) || 1 }),
+    });
+    setBusy(false);
+    if (response.ok) {
+      toast('Updated');
+      setEditing(null);
+      router.refresh();
+    } else {
+      toast('Could not update', 'error');
+    }
+  }
+
+  async function removeEntry(id: string) {
+    const response = await fetch(`/api/food?id=${id}`, { method: 'DELETE' });
+    setConfirmDelete(null);
+    setEditing(null);
+    if (response.ok) {
+      toast('Removed', 'info');
+      router.refresh();
+    }
+  }
+
+  async function copyDay() {
+    if (!copyFrom) return;
+    setBusy(true);
+    const response = await fetch('/api/food', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fromDate: copyFrom, toDate: date }),
+    });
+    const data = await response.json().catch(() => ({}));
+    setBusy(false);
+    if (response.ok) {
+      toast(`Copied ${data.copied} items`);
+      setCopyOpen(false);
+      router.refresh();
+    } else {
+      toast(data.error ?? 'Could not copy', 'error');
+    }
+  }
+
+  const shiftDate = (days: number) => {
+    const d = new Date(`${date}T12:00:00.000Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+
+  return (
+    <div className="animate-fade-up space-y-3 pt-2 pb-4">
+      {/* day navigation */}
+      <div className="flex items-center justify-between">
+        <Link href={`/food?date=${shiftDate(-1)}`} className="ff-btn-secondary px-3 py-2 text-xs">
+          ← Prev
+        </Link>
+        {isToday ? (
+          <span className="text-xs font-bold uppercase tracking-widest text-lime">Today</span>
+        ) : (
+          <Link href="/food" className="text-xs font-bold uppercase tracking-widest text-lime">
+            Jump to today
+          </Link>
+        )}
+        <Link href={`/food?date=${shiftDate(1)}`} className="ff-btn-secondary px-3 py-2 text-xs">
+          Next →
+        </Link>
+      </div>
+
+      {/* calorie summary — framed neutrally, never rewarding a deficit */}
+      <div className="ff-card flex items-center gap-4">
+        <ProgressRing value={progress} size={116} stroke={11} color="#C7F43D">
+          <div className="text-[1.45rem] font-black leading-none text-cream">
+            {Math.round(totals.calories)}
+          </div>
+          <div className="text-[10px] font-semibold text-slate">of {goal.calories}</div>
+        </ProgressRing>
+        <div className="min-w-0 flex-1">
+          <div className="ff-label text-lime">Calories</div>
+          <p className="mt-1 text-sm font-semibold text-cream">
+            {over > 0 ? `${over} over target` : `${remaining} left today`}
+          </p>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            <Macro label="Protein" value={totals.protein} unit="g" goal={goal.protein} />
+            <Macro label="Carbs" value={totals.carbs} unit="g" />
+            <Macro label="Fat" value={totals.fat} unit="g" />
+          </div>
+        </div>
+      </div>
+
+      {/* meals */}
+      {SLOTS.map((slot) => {
+        const items = bySlot.get(slot.key) ?? [];
+        const slotCalories = items.reduce((sum, e) => sum + e.calories, 0);
+        return (
+          <div key={slot.key} className="ff-card">
+            <div className="mb-2 flex items-center gap-2">
+              <span className="text-base">{slot.icon}</span>
+              <span className="flex-1 text-sm font-bold text-cream">{slot.label}</span>
+              <span className="text-xs font-bold text-slate">{slotCalories} cal</span>
+            </div>
+
+            {items.length > 0 ? (
+              <ul className="divide-y divide-white/[0.05]">
+                {items.map((entry) => (
+                  <li key={entry.id}>
+                    <button
+                      onClick={() => {
+                        setEditing(entry);
+                        setServingsDraft(String(entry.servings));
+                      }}
+                      className="flex w-full items-center gap-3 py-2.5 text-left"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-cream">
+                          {entry.name}
+                          {entry.servings !== 1 ? (
+                            <span className="text-slate"> ×{entry.servings}</span>
+                          ) : null}
+                        </span>
+                        {entry.brand ? (
+                          <span className="block truncate text-[11px] text-slate">{entry.brand}</span>
+                        ) : null}
+                      </span>
+                      <span className="shrink-0 text-sm font-bold text-cream">{entry.calories}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            <button
+              onClick={() => {
+                setActiveSlot(slot.key);
+                setTab(quickFoods.length > 0 ? 'quick' : 'new');
+                setAddOpen(true);
+              }}
+              className="mt-2 w-full rounded-xl border border-white/10 py-2 text-xs font-bold text-slate transition active:scale-[0.99]"
+            >
+              + Add to {slot.label.toLowerCase()}
+            </button>
+          </div>
+        );
+      })}
+
+      <div className="flex gap-2">
+        <button onClick={() => setCopyOpen(true)} className="ff-btn-secondary flex-1 py-3 text-xs">
+          Copy a previous day
+        </button>
+        <Link href="/food/library" className="ff-btn-secondary flex-1 py-3 text-center text-xs">
+          Food library
+        </Link>
+      </div>
+
+      {/* ------------------------------------------------------- add sheet */}
+      <Sheet open={addOpen} onClose={() => setAddOpen(false)} title={`Add to ${activeSlot.toLowerCase()}`}>
+        <div className="mb-3 flex gap-1 rounded-xl bg-midnight p-1">
+          {(['quick', 'search', 'new'] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={`flex-1 rounded-lg py-2 text-[11px] font-bold capitalize transition ${
+                tab === t ? 'bg-lime text-midnight' : 'text-slate'
+              }`}
+            >
+              {t === 'quick' ? 'Recent' : t === 'search' ? 'Search' : 'New food'}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'quick' ? (
+          quickFoods.length === 0 ? (
+            <p className="py-6 text-center text-sm text-slate">
+              Nothing saved yet. Add a food and it&apos;s remembered for next time.
+            </p>
+          ) : (
+            <ul className="max-h-[50vh] space-y-1.5 overflow-y-auto">
+              {quickFoods.map((food) => (
+                <li key={food.id}>
+                  <button
+                    disabled={busy}
+                    onClick={async () => {
+                      if (await post({ foodId: food.id, servings: 1 })) setAddOpen(false);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl bg-midnight px-4 py-3 text-left transition active:scale-[0.99]"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-cream">
+                        {food.isFavorite ? '★ ' : ''}
+                        {food.name}
+                      </span>
+                      <span className="block truncate text-[11px] text-slate">
+                        {[food.brand, food.servingSize].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-sm font-bold text-lime">{food.calories}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : null}
+
+        {tab === 'search' ? (
+          <>
+            <input
+              className="ff-input mb-3"
+              placeholder="Search your foods…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              autoFocus
+            />
+            <ul className="max-h-[45vh] space-y-1.5 overflow-y-auto">
+              {results.map((food) => (
+                <li key={food.id}>
+                  <button
+                    disabled={busy}
+                    onClick={async () => {
+                      if (await post({ foodId: food.id, servings: 1 })) setAddOpen(false);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl bg-midnight px-4 py-3 text-left"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-sm font-bold text-cream">{food.name}</span>
+                    <span className="shrink-0 text-sm font-bold text-lime">{food.calories}</span>
+                  </button>
+                </li>
+              ))}
+              {query && results.length === 0 ? (
+                <li className="py-4 text-center text-sm text-slate">No match. Try &ldquo;New food&rdquo;.</li>
+              ) : null}
+            </ul>
+          </>
+        ) : null}
+
+        {tab === 'new' ? (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <label className="ff-label mb-1.5 block">Food name</label>
+                <input
+                  className="ff-input"
+                  placeholder="Greek yogurt"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  autoFocus
+                />
+              </div>
+              <div>
+                <label className="ff-label mb-1.5 block">Calories</label>
+                <input
+                  className="ff-input text-xl font-extrabold"
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="150"
+                  value={form.calories}
+                  onChange={(e) => setForm({ ...form, calories: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="ff-label mb-1.5 block">Servings</label>
+                <input
+                  className="ff-input text-xl font-extrabold"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  value={form.servings}
+                  onChange={(e) => setForm({ ...form, servings: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="ff-label mb-1.5 block">Brand</label>
+                <input
+                  className="ff-input"
+                  placeholder="Optional"
+                  value={form.brand}
+                  onChange={(e) => setForm({ ...form, brand: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="ff-label mb-1.5 block">Serving size</label>
+                <input
+                  className="ff-input"
+                  placeholder="1 cup"
+                  value={form.servingSize}
+                  onChange={(e) => setForm({ ...form, servingSize: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-5 gap-2">
+              {(['protein', 'carbs', 'fat', 'fiber', 'sodium'] as const).map((key) => (
+                <div key={key}>
+                  <label className="ff-label mb-1 block text-[9px]">{key.slice(0, 4)}</label>
+                  <input
+                    className="ff-input px-2 py-2 text-center text-sm"
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    placeholder="—"
+                    value={form[key]}
+                    onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                  />
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate">
+              Only name and calories are required. This food is saved to your library automatically.
+            </p>
+
+            <button disabled={busy} onClick={logNew} className="ff-btn-primary w-full py-3.5">
+              Log it
+            </button>
+          </div>
+        ) : null}
+      </Sheet>
+
+      {/* ------------------------------------------------------ edit sheet */}
+      <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing?.name ?? ''}>
+        {editing ? (
+          <>
+            <label className="ff-label mb-1.5 block">Servings</label>
+            <input
+              className="ff-input text-2xl font-extrabold"
+              type="number"
+              inputMode="decimal"
+              step="any"
+              value={servingsDraft}
+              onChange={(e) => setServingsDraft(e.target.value)}
+            />
+            <p className="mt-2 text-xs text-slate">
+              Currently {editing.calories} cal at {editing.servings} serving
+              {editing.servings === 1 ? '' : 's'} · logged {editing.time}
+            </p>
+            <button disabled={busy} onClick={updateEntry} className="ff-btn-primary mt-4 w-full py-3.5">
+              Save
+            </button>
+            <button onClick={() => setConfirmDelete(editing.id)} className="ff-btn-danger mt-2 w-full py-3">
+              Remove from log
+            </button>
+          </>
+        ) : null}
+      </Sheet>
+
+      {/* ------------------------------------------------------ copy sheet */}
+      <Sheet open={copyOpen} onClose={() => setCopyOpen(false)} title="Copy a previous day">
+        <label className="ff-label mb-1.5 block">Copy everything logged on</label>
+        <input
+          className="ff-input"
+          type="date"
+          value={copyFrom}
+          onChange={(e) => setCopyFrom(e.target.value)}
+          max={date}
+        />
+        <p className="mt-2 text-xs text-slate">Adds to this day rather than replacing it.</p>
+        <button disabled={busy || !copyFrom} onClick={copyDay} className="ff-btn-primary mt-4 w-full py-3.5">
+          Copy to this day
+        </button>
+      </Sheet>
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        title="Remove this entry?"
+        body="It comes off today's totals. Your saved food stays in the library."
+        confirmLabel="Remove"
+        destructive
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => confirmDelete && removeEntry(confirmDelete)}
+      />
+    </div>
+  );
+}
+
+function Macro({
+  label,
+  value,
+  unit,
+  goal,
+}: {
+  label: string;
+  value: number | null;
+  unit: string;
+  goal?: number | null;
+}) {
+  return (
+    <div className="rounded-lg bg-midnight py-2">
+      <div className="text-sm font-extrabold text-cream">
+        {value ? Math.round(value) : 0}
+        <span className="text-[10px] font-bold text-slate">{unit}</span>
+      </div>
+      <div className="text-[9px] font-bold uppercase tracking-wide text-slate">
+        {label}
+        {goal ? ` /${goal}` : ''}
+      </div>
+    </div>
+  );
+}

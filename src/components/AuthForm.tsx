@@ -14,9 +14,11 @@ const BENEFITS = [
 export function AuthForm({
   mode,
   invite,
+  inviteProblem,
 }: {
   mode: 'login' | 'signup';
-  invite?: { code: string; ownerName: string; name: string; role: string } | null;
+  invite?: { code: string; ownerName: string; name: string; role: string; kind?: string } | null;
+  inviteProblem?: string | null;
 }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -48,7 +50,7 @@ export function AuthForm({
       return;
     }
 
-    router.push(invite ? '/family' : '/today');
+    router.push(invite && invite.kind !== 'PARTICIPANT' ? '/family' : '/today');
     router.refresh();
   }
 
@@ -61,6 +63,13 @@ export function AuthForm({
         </div>
         <Tagline className="mt-4" />
 
+        {inviteProblem ? (
+          <div className="mt-6 rounded-2xl border border-coral/30 bg-coral/[0.08] p-4">
+            <p className="text-sm font-semibold text-coral">{inviteProblem}</p>
+            <p className="mt-1 text-xs text-slate">Ask whoever invited you to send a fresh link.</p>
+          </div>
+        ) : null}
+
         {invite ? (
           <div className="mt-6 rounded-2xl border border-lime/25 bg-lime/[0.07] p-4">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-lime">You&apos;ve been invited</p>
@@ -68,9 +77,9 @@ export function AuthForm({
               {invite.ownerName} wants you to follow their progress.
             </p>
             <p className="mt-1 text-xs text-slate">
-              You&apos;ll get a read-only view{' '}
-              {invite.role === 'FAMILY_VIEWER' ? 'of what they choose to share' : 'of their shared progress'} — and you
-              can cheer them on.
+              {invite.kind === 'PARTICIPANT'
+                ? 'You&apos;ll track your own health data and share what you choose.'
+                : 'You&apos;ll see what they choose to share — and you can cheer them on.'}
             </p>
           </div>
         ) : null}
@@ -125,10 +134,16 @@ export function AuthForm({
         </button>
 
         <p className="pt-2 text-center text-sm text-slate">
-          {isSignup ? 'Already have an account? ' : 'Need an account? '}
-          <Link href={isSignup ? '/login' : '/signup'} className="font-bold text-lime">
-            {isSignup ? 'Sign in' : 'Sign up'}
-          </Link>
+          {isSignup ? (
+            <>
+              Already have an account?{' '}
+              <Link href="/login" className="font-bold text-lime">
+                Sign in
+              </Link>
+            </>
+          ) : (
+            'Fast Forward is invite-only. Ask someone to send you a link.'
+          )}
         </p>
         <p className="pt-3 text-center text-xs text-slate/70">
           A healthier you for a more awesome tomorrow.

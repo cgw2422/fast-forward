@@ -103,16 +103,44 @@ export const DEFAULT_PERMISSIONS: Record<'ADULT_VIEWER' | 'FAMILY_VIEWER', Famil
 /* --------------------------------------------------------- owner contexts */
 
 /**
- * Gate for every write and every owner-only page. Viewer accounts are rejected
- * here, which is why the individual mutation routes don't each need their own
- * role check.
+ * Gate for every write to a person's own health data, and for every
+ * participant-only page. Supporters are rejected here, which is why the
+ * individual mutation routes don't each repeat the check.
+ *
+ * Keyed on the `isParticipant` capability rather than a permanent account
+ * type, so a supporter who later starts tracking passes this gate without a
+ * new account and without losing any relationship.
  */
 export async function requireOwnerUser(): Promise<SessionUser> {
   const user = await requireUser();
-  if (user.accountType !== 'OWNER') {
-    throw new ForbiddenError('This account is read-only.');
+  if (!user.isParticipant) {
+    throw new ForbiddenError('This account is not tracking health data yet.');
   }
   return user;
+}
+
+/** Alias that reads better at new call sites. */
+export const requireParticipant = requireOwnerUser;
+
+/**
+ * Administration is deliberately separate from data access: an administrator
+ * can manage accounts, invitations and challenges but gains no automatic
+ * visibility of anyone's private health information. Reading another person's
+ * data still requires an explicit sharing relationship.
+ */
+export async function requireAdmin(): Promise<SessionUser> {
+  const user = await requireUser();
+  if (!user.isAdmin) throw new NotFoundError();
+  return user;
+}
+
+export async function isAdminUser(): Promise<boolean> {
+  try {
+    const user = await requireUser();
+    return user.isAdmin;
+  } catch {
+    return false;
+  }
 }
 
 /* -------------------------------------------------------- viewer contexts */

@@ -11,6 +11,11 @@ export const dynamic = 'force-dynamic';
 const ICONS: Record<TimelineType, string> = {
   WATER: '💧',
   RUCK: '🎒',
+  FOOD: '🍽',
+  BLOOD_PRESSURE: '🩺',
+  SLEEP: '😴',
+  GLUCOSE: '🩸',
+  KETONES: '🧪',
   ELECTROLYTES: '⚡',
   WEIGHT: '⚖️',
   WALK: '🚶',

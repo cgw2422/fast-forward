@@ -18,7 +18,7 @@ export default async function FamilyPage({
 
   // An owner with no viewer relationships belongs on their own dashboard.
   if (owners.length === 0) {
-    if (user.accountType === 'OWNER') redirect('/today');
+    if (user.isParticipant) redirect('/today');
     return <NoAccess />;
   }
 

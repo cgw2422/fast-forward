@@ -6,5 +6,5 @@ export const dynamic = 'force-dynamic';
 export default async function RootPage() {
   const user = await getSessionUser();
   if (!user) redirect('/login');
-  redirect(user.accountType === 'VIEWER' ? '/family' : '/today');
+  redirect(!user.isParticipant ? '/family' : '/today');
 }

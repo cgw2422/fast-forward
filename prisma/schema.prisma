@@ -152,6 +152,9 @@ model UserPreference {
   dailyWalkMinutes        Int    @default(30)
   tinyWalkMinutes         Int    @default(5)
   dailyStepGoal           Int    @default(7000)
+  dailyCalorieGoal        Int    @default(2000)
+  dailyProteinGoal        Int?
+  dailySleepMinutes       Int    @default(480)
   defaultFastHours        Float? @default(18)
   goalWeightKg            Float?
   weightTrendDays         Int    @default(7)
@@ -740,6 +743,11 @@ model NotificationLog {
 
 enum TimelineType {
   WATER
+  FOOD
+  BLOOD_PRESSURE
+  SLEEP
+  GLUCOSE
+  KETONES
   RUCK
   ELECTROLYTES
   WEIGHT

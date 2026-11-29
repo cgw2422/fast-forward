@@ -8,6 +8,11 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   return handler(async () => {
     const user = await requireUser();
-    return { id: user.id, name: user.name, accountType: user.accountType };
+    return {
+      id: user.id,
+      name: user.name,
+      isParticipant: user.isParticipant,
+      isAdmin: user.isAdmin,
+    };
   });
 }

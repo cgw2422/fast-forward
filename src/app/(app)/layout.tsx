@@ -8,7 +8,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await getSessionUser();
   if (!user) redirect('/login');
   // Viewer accounts have their own read-only surface; they never see owner screens.
-  if (user.accountType === 'VIEWER') redirect('/family');
+  if (!user.isParticipant) redirect('/family');
 
   return (
     <div className="min-h-[100dvh] bg-midnight">
