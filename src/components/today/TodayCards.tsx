@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { ProgressBar } from '@/components/ui/ProgressRing';
 import { FastClock } from '@/components/LiveClock';
 import { formatVolume, formatWeight, formatDistance, weightLabel, kgToDisplay } from '@/lib/units';
@@ -39,6 +39,14 @@ type Snapshot = {
   packCurrentKg: number | null;
   lostKg: number | null;
   percentOfLoss: number | null;
+  calories: { total: number; goal: number; entries: number; protein: number | null; proteinGoal: number | null };
+  challenge: { name: string; day: number; totalDays: number; daysRemaining: number } | null;
+  vitals: {
+    bloodPressure: { systolic: number; diastolic: number; when: string } | null;
+    sleepMinutes: number | null;
+    glucose: number | null;
+    ketones: number | null;
+  };
 };
 
 type Prefs = { volumeUnit: VolumeUnit; weightUnit: WeightUnit; distanceUnit: DistanceUnit; use24Hour: boolean };
@@ -53,6 +61,9 @@ type Modules = {
   habits: boolean;
   checkIn: boolean;
   electrolytes: boolean;
+  calories: boolean;
+  rucking: boolean;
+  vitals: boolean;
 };
 
 function Chevron() {
@@ -104,11 +115,14 @@ export function TodayCards({
   prefs,
   modules,
   lastWaterLabel,
+  layout,
 }: {
   snapshot: Snapshot;
   prefs: Prefs;
   modules: Modules;
   lastWaterLabel: string | null;
+  /** Card keys in the person's chosen order; hidden cards are already removed. */
+  layout: string[];
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -138,9 +152,116 @@ export function TodayCards({
     }
   }
 
-  return (
-    <div className="space-y-3">
-      {/* ---------------------------------------------------------- fasting */}
+  const cards: Record<string, React.ReactNode> = {};
+
+  cards.challenge = (
+    <>
+      {snapshot.challenge ? (
+        <Link href="/challenges" className="ff-card ff-pressable block">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="ff-label text-lime">{snapshot.challenge.name}</div>
+              <div className="ff-metric">
+                Day {snapshot.challenge.day}
+                <span className="text-base font-bold text-slate"> of {snapshot.challenge.totalDays}</span>
+              </div>
+              <p className="mt-0.5 text-xs text-slate">
+                {snapshot.challenge.daysRemaining === 0
+                  ? 'Last day — finish it out.'
+                  : `${snapshot.challenge.daysRemaining} day${snapshot.challenge.daysRemaining === 1 ? '' : 's'} to go`}
+              </p>
+            </div>
+            <Chevron />
+          </div>
+          <ProgressBar
+            value={snapshot.challenge.day / snapshot.challenge.totalDays}
+            color="#C7F43D"
+            className="mt-3"
+          />
+        </Link>
+      ) : null}
+    </>
+  );
+
+  cards.calories = (
+    <>
+      {modules.calories ? (
+        <StatCard
+          href="/food"
+          label="Food"
+          accent="#C7F43D"
+          icon="🍽"
+          progress={snapshot.calories.goal > 0 ? snapshot.calories.total / snapshot.calories.goal : 0}
+          progressColor="#C7F43D"
+        >
+          <div className="ff-metric">
+            {Math.round(snapshot.calories.total)}
+            <span className="text-base font-bold text-slate"> / {snapshot.calories.goal} cal</span>
+          </div>
+          <p className="mt-0.5 text-xs text-slate">
+            {snapshot.calories.entries === 0
+              ? 'Nothing logged yet today'
+              : snapshot.calories.total > snapshot.calories.goal
+                ? `${Math.round(snapshot.calories.total - snapshot.calories.goal)} over target · ${snapshot.calories.entries} item${snapshot.calories.entries === 1 ? '' : 's'}`
+                : `${Math.round(snapshot.calories.goal - snapshot.calories.total)} left today · ${snapshot.calories.entries} item${snapshot.calories.entries === 1 ? '' : 's'}`}
+            {snapshot.calories.protein !== null && snapshot.calories.proteinGoal
+              ? ` · ${Math.round(snapshot.calories.protein)}g of ${snapshot.calories.proteinGoal}g protein`
+              : ''}
+          </p>
+        </StatCard>
+      ) : null}
+    </>
+  );
+
+  cards.vitals = (
+    <>
+      {modules.vitals &&
+      (snapshot.vitals.bloodPressure ||
+        snapshot.vitals.sleepMinutes !== null ||
+        snapshot.vitals.glucose !== null ||
+        snapshot.vitals.ketones !== null) ? (
+        <Link href="/vitals" className="ff-card ff-pressable block">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-midnight text-lg">🩺</span>
+            <div className="min-w-0 flex-1">
+              <div className="ff-label">Vitals</div>
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm font-bold text-cream">
+                {snapshot.vitals.bloodPressure ? (
+                  <span>
+                    {snapshot.vitals.bloodPressure.systolic}/{snapshot.vitals.bloodPressure.diastolic}
+                    <span className="ml-1 text-[11px] font-semibold text-slate">mmHg</span>
+                  </span>
+                ) : null}
+                {snapshot.vitals.sleepMinutes !== null ? (
+                  <span>
+                    {Math.floor(snapshot.vitals.sleepMinutes / 60)}h {snapshot.vitals.sleepMinutes % 60}m
+                    <span className="ml-1 text-[11px] font-semibold text-slate">sleep</span>
+                  </span>
+                ) : null}
+                {snapshot.vitals.glucose !== null ? (
+                  <span>
+                    {snapshot.vitals.glucose}
+                    <span className="ml-1 text-[11px] font-semibold text-slate">mg/dL</span>
+                  </span>
+                ) : null}
+                {snapshot.vitals.ketones !== null ? (
+                  <span>
+                    {snapshot.vitals.ketones}
+                    <span className="ml-1 text-[11px] font-semibold text-slate">mmol</span>
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate">Latest readings · informational only</p>
+            </div>
+            <Chevron />
+          </div>
+        </Link>
+      ) : null}
+    </>
+  );
+
+  cards.fasting = (
+    <>
       {modules.fasting ? (
         snapshot.fast ? (
           <Link href="/fast" className="ff-card ff-pressable block">
@@ -170,8 +291,11 @@ export function TodayCards({
           </StatCard>
         )
       ) : null}
+    </>
+  );
 
-      {/* --------------------------------------------------------- pop pact */}
+  cards.popPact = (
+    <>
       {modules.popPact ? (
         <Link href="/pop-pact" className="ff-card ff-pressable block">
           <div className="flex items-center gap-3">
@@ -203,8 +327,11 @@ export function TodayCards({
           </div>
         </Link>
       ) : null}
+    </>
+  );
 
-      {/* -------------------------------------------------------- hydration */}
+  cards.water = (
+    <>
       {modules.water ? (
         <StatCard
           href="/hydration"
@@ -225,8 +352,11 @@ export function TodayCards({
           </p>
         </StatCard>
       ) : null}
+    </>
+  );
 
-      {/* ---------------------------------------------------------- walking */}
+  cards.walking = (
+    <>
       {modules.walking ? (
         <StatCard
           href="/move"
@@ -249,8 +379,11 @@ export function TodayCards({
           </p>
         </StatCard>
       ) : null}
+    </>
+  );
 
-      {/* ----------------------------------------------------------- weight */}
+  cards.weight = (
+    <>
       {modules.weight ? (
         <StatCard href="/weight" label="Weight" accent="#C7F43D" icon="⚖️">
           {snapshot.weight.current !== null ? (
@@ -280,8 +413,11 @@ export function TodayCards({
           )}
         </StatCard>
       ) : null}
+    </>
+  );
 
-      {/* ------------------------------------------------------ today's votes */}
+  cards.habits = (
+    <>
       {modules.habits && snapshot.habits.length > 0 ? (
         <div className="ff-card">
           <div className="mb-3 flex items-center justify-between">
@@ -328,9 +464,12 @@ export function TodayCards({
           </p>
         </div>
       ) : null}
+    </>
+  );
 
-      {/* ------------------------------------------------ pack it forward */}
-      {snapshot.ruck || snapshot.packCurrentKg !== null ? (
+  cards.ruck = (
+    <>
+      {modules.rucking ? (
         <Link href="/ruck" className="ff-card ff-pressable block">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-midnight text-lg">🎒</span>
@@ -364,8 +503,11 @@ export function TodayCards({
           ) : null}
         </Link>
       ) : null}
+    </>
+  );
 
-      {/* -------------------------------------------------- family messages */}
+  cards.messages = (
+    <>
       {snapshot.pinnedMessage ? (
         <Link href="/family-messages" className="ff-card ff-pressable block border-lime/25 bg-lime/[0.04]">
           <div className="ff-label mb-2 text-lime">📌 From {snapshot.pinnedMessage.sender}</div>
@@ -388,8 +530,11 @@ export function TodayCards({
           <Chevron />
         </Link>
       ) : null}
+    </>
+  );
 
-      {/* --------------------------------------------------- forward focus */}
+  cards.photos = (
+    <>
       {!snapshot.hasPhotos || snapshot.photoReminderDue ? (
         <Link href="/forward-focus" className="ff-card ff-pressable flex items-center gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-midnight text-lg">📸</span>
@@ -407,8 +552,11 @@ export function TodayCards({
           <Chevron />
         </Link>
       ) : null}
+    </>
+  );
 
-      {/* ------------------------------------------------------ quick links */}
+  cards.quickLinks = (
+    <>
       <div className="grid grid-cols-2 gap-3 pt-1">
         {modules.electrolytes ? (
           <Link href="/electrolytes" className="ff-card ff-pressable flex items-center gap-2 py-3">
@@ -438,6 +586,14 @@ export function TodayCards({
           <Chevron />
         </Link>
       </div>
+    </>
+  );
+
+  return (
+    <div className="space-y-3">
+      {layout.map((key) => (
+        <Fragment key={key}>{cards[key] ?? null}</Fragment>
+      ))}
     </div>
   );
 }

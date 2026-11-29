@@ -455,3 +455,9 @@ UPDATE "User" SET "isAdmin" = true
 WHERE id = (
   SELECT id FROM "User" WHERE "accountType" = 'OWNER' ORDER BY "createdAt" ASC LIMIT 1
 );
+
+-- Food tracking is the central new module, and nobody could have opted out of
+-- it before this release, so existing accounts get it switched on. This is a
+-- personal tracking toggle, not a sharing permission: it exposes nothing to
+-- anyone else, and it can be switched off again in Settings -> What I track.
+UPDATE "ModuleSetting" SET "enabled" = true WHERE "module" = 'CALORIES';

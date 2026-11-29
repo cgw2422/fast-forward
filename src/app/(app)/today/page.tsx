@@ -1,6 +1,10 @@
 import { Suspense } from 'react';
 import { getParticipantContext, moduleOn } from '@/lib/context';
 import { getTodaySnapshot } from '@/lib/queries';
+import { getDayTotals, getCalorieGoal } from '@/lib/food';
+import { getActiveChallenge, challengeProgress } from '@/lib/challenge';
+import { getDashboardLayout } from '@/lib/dashboard';
+import { getTodayVitals } from '@/lib/vitals-data';
 import { greeting, formatDate, formatTime } from '@/lib/dates';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
 import { TodayCards } from '@/components/today/TodayCards';
@@ -28,8 +32,26 @@ function TodayFallback() {
 
 async function TodayContent() {
   const ctx = await getParticipantContext();
-  const snapshot = await getTodaySnapshot(ctx);
   const now = new Date();
+  const [snapshot, food, calorieGoal, membership, layout, vitals] = await Promise.all([
+    getTodaySnapshot(ctx),
+    getDayTotals(ctx.user.id, now, ctx.timezone),
+    getCalorieGoal(ctx.user.id),
+    getActiveChallenge(ctx.user.id),
+    getDashboardLayout(ctx),
+    getTodayVitals(ctx),
+  ]);
+
+  const progress = membership ? challengeProgress(membership.challenge, ctx.timezone) : null;
+  const challenge =
+    membership && progress?.hasStarted && !progress.hasEnded
+      ? {
+          name: membership.challenge.name,
+          day: progress.dayNumber,
+          totalDays: progress.totalDays,
+          daysRemaining: progress.daysRemaining,
+        }
+      : null;
   const firstName = ctx.user.name.split(' ')[0];
 
   return (
@@ -57,7 +79,19 @@ async function TodayContent() {
       <WeekStrip timezone={ctx.timezone} />
 
       <TodayCards
-        snapshot={serialize(snapshot)}
+        layout={layout.filter((card) => card.visible).map((card) => card.key)}
+        snapshot={{
+          ...serialize(snapshot),
+          calories: {
+            total: food.totals.calories,
+            goal: calorieGoal.calories,
+            entries: food.entries.length,
+            protein: food.totals.protein,
+            proteinGoal: calorieGoal.protein,
+          },
+          challenge,
+          vitals,
+        }}
         prefs={{
           volumeUnit: ctx.prefs.volumeUnit,
           weightUnit: ctx.prefs.weightUnit,
@@ -74,6 +108,13 @@ async function TodayContent() {
           habits: moduleOn(ctx, 'HABITS'),
           checkIn: moduleOn(ctx, 'DAILY_CHECKIN'),
           electrolytes: moduleOn(ctx, 'ELECTROLYTES'),
+          calories: moduleOn(ctx, 'CALORIES'),
+          rucking: moduleOn(ctx, 'RUCKING'),
+          vitals:
+            moduleOn(ctx, 'BLOOD_PRESSURE') ||
+            moduleOn(ctx, 'SLEEP') ||
+            moduleOn(ctx, 'BLOOD_GLUCOSE') ||
+            moduleOn(ctx, 'KETONES'),
         }}
         lastWaterLabel={
           snapshot.water.lastAt ? formatTime(snapshot.water.lastAt, ctx.timezone, ctx.prefs.use24Hour) : null
