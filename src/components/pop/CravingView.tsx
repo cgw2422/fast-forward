@@ -2,15 +2,19 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { PopGoblin } from '@/components/PopGoblin';
+import { Goblin } from '@/components/pacts/Goblin';
 import { useToast } from '@/components/ui/Toast';
 import { POP_COPY, POP_DISTRACTIONS } from '@/lib/copy';
 
 export function CravingView({
   reason,
+  pactId,
+  goblinName,
   pinned,
 }: {
   reason: string;
+  pactId: string;
+  goblinName: string;
   pinned?: { sender: string; body: string } | null;
 }) {
   const router = useRouter();
@@ -20,10 +24,10 @@ export function CravingView({
   const [busy, setBusy] = useState(false);
 
   async function post(action: string, note?: string) {
-    await fetch('/api/pop-pact', {
+    await fetch('/api/pacts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, note }),
+      body: JSON.stringify({ action, id: pactId, note }),
     });
   }
 
@@ -31,14 +35,14 @@ export function CravingView({
     setBusy(true);
     await post('craving_resisted');
     toast(POP_COPY.notToday);
-    router.push('/pop-pact');
+    router.push(`/pacts/${pactId}`);
     router.refresh();
   }
 
   function giveDistraction() {
     const next = POP_DISTRACTIONS[Math.floor(Math.random() * POP_DISTRACTIONS.length)];
     setDistraction(next);
-    void post('distraction_used', next);
+    void post('craving_resisted', next);
   }
 
   return (
@@ -56,7 +60,7 @@ export function CravingView({
 
         <div className="flex flex-col items-center pt-2 text-center">
           <div className="animate-pop-in">
-            <PopGoblin size={140} mood="angry" />
+            <Goblin size={140} mood="angry" />
           </div>
           <h1 className="mt-3 text-[2rem] font-black leading-none tracking-tight text-white">FIZZ EMERGENCY</h1>
           <p className="mt-2 text-sm font-semibold text-white/75">{POP_COPY.cravingSubtitle}</p>

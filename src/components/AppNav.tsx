@@ -75,7 +75,7 @@ const PARTICIPANT_TABS: Tab[] = [
       '/workouts',
       '/ruck',
       '/move',
-      '/pop-pact',
+      '/pacts',
     ],
     icon: icons.log,
   },

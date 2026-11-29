@@ -68,6 +68,7 @@ export async function GET(request: Request) {
       familyMessages,
       challenges,
       updates,
+      pacts,
     ] = await Promise.all([
       prisma.fast.findMany({ where: { userId }, orderBy: { startAt: 'asc' } }),
       prisma.waterEntry.findMany({ where: { userId }, orderBy: { loggedAt: 'asc' } }),
@@ -110,6 +111,11 @@ export async function GET(request: Request) {
       }),
       prisma.challengeParticipant.findMany({ where: { userId }, include: { challenge: true } }),
       prisma.participantUpdate.findMany({ where: { authorId: userId }, orderBy: { createdAt: 'asc' } }),
+      prisma.pact.findMany({
+        where: { userId },
+        include: { days: true, events: true, milestones: true },
+        orderBy: { createdAt: 'asc' },
+      }),
     ]);
 
     const tables: Record<string, Record<string, unknown>[]> = {
@@ -141,6 +147,7 @@ export async function GET(request: Request) {
       familyMessages,
       challenges,
       updates,
+      pacts,
     };
 
     const stamp = new Date().toISOString().slice(0, 10);

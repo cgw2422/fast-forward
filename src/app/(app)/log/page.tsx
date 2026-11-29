@@ -23,7 +23,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
       { href: '/hydration', label: 'Water', hint: 'Hydration Station', icon: '💧', module: 'WATER' },
       { href: '/electrolytes', label: 'Electrolytes', hint: 'Sodium, potassium, magnesium', icon: '⚡', module: 'ELECTROLYTES' },
       { href: '/fast', label: 'Fasting', hint: 'Start, stop, review', icon: '⏱', module: 'FASTING' },
-      { href: '/pop-pact', label: 'The Pop Pact', hint: 'Keep the promise', icon: '🤝', module: 'POP_PACT' },
+      { href: '/pacts', label: 'My Pacts', hint: 'The goblins you are beating', icon: '👾', module: 'POP_PACT' },
     ],
   },
   {

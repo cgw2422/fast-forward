@@ -141,7 +141,7 @@ async function main() {
     ['create a habit', '/api/habits', { name: 'x' }],
     ['complete a habit', '/api/habits/complete', { habitId: 'x', status: 'DONE' }],
     ['log a workout', '/api/workouts', { name: 'x', exercises: [] }],
-    ['alter the Pop Pact', '/api/pop-pact', { action: 'slip' }],
+    ['create a pact', '/api/pacts', { action: 'create', name: 'x', goblinName: 'g' }],
     ['submit a check-in', '/api/checkin', { energy: 1 }],
     ['add a refeed entry', '/api/refeed', { meal: 'x' }],
     ['manage family', '/api/family', { action: 'invite', name: 'Z', role: 'ADULT_VIEWER' }],
@@ -190,14 +190,57 @@ async function main() {
 
   check('owner reads OWNER_ONLY', await fetchPhoto(owner, ownerOnly), 200);
   check('owner reads ADULTS', await fetchPhoto(owner, adults), 200);
-  check('ADULT_VIEWER reads ADULTS', await fetchPhoto(adult, adults), 200);
-  check('ADULT_VIEWER reads FAMILY', await fetchPhoto(adult, family), 200);
+  // Photo visibility levels still exist, and still govern what the owner can
+  // put in their own exported graphics. What changed is that no second
+  // account passes the check at any level.
+  check('ADULT_VIEWER 404s on ADULTS', await fetchPhoto(adult, adults), 404);
+  check('ADULT_VIEWER 404s on FAMILY', await fetchPhoto(adult, family), 404);
   check('ADULT_VIEWER 404s on OWNER_ONLY', await fetchPhoto(adult, ownerOnly), 404);
-  check('FAMILY_VIEWER reads FAMILY', await fetchPhoto(kid, family), 200);
+  check('FAMILY_VIEWER 404s on FAMILY', await fetchPhoto(kid, family), 404);
   check('FAMILY_VIEWER 404s on ADULTS', await fetchPhoto(kid, adults), 404);
   check('FAMILY_VIEWER 404s on OWNER_ONLY', await fetchPhoto(kid, ownerOnly), 404);
   check('unrelated owner 404s on FAMILY', await fetchPhoto(outsider, family), 404);
   check('signed-out request is rejected', await fetchPhoto(undefined, family), 401);
+
+  console.log('\nWeight and progress photos are private to their owner');
+  {
+    // The owner granted everything the UI still offers; these were removed
+    // from the catalogue entirely, so granting them is not even expressible.
+    const granted = await postJson(
+      '/api/family',
+      {
+        action: 'set_permissions',
+        relationshipId: 'nonexistent',
+        permissions: [{ module: 'WEIGHT', enabled: true }],
+      },
+      owner
+    );
+    check('WEIGHT is no longer a grantable module', granted.status, 422);
+
+    const photoGrant = await postJson(
+      '/api/family',
+      {
+        action: 'set_permissions',
+        relationshipId: 'nonexistent',
+        permissions: [{ module: 'PROGRESS_PHOTOS', enabled: true }],
+      },
+      owner
+    );
+    check('PROGRESS_PHOTOS is no longer grantable either', photoGrant.status, 422);
+
+    // Even with a relationship in place and every grantable module on, a
+    // viewer cannot reach a photo by its id.
+    check('ADULT_VIEWER cannot fetch a FAMILY photo', await fetchPhoto(adult, family), 404);
+    check('ADULT_VIEWER cannot fetch an ADULTS photo', await fetchPhoto(adult, adults), 404);
+    check('FAMILY_VIEWER cannot fetch a FAMILY photo', await fetchPhoto(kid, family), 404);
+    check('the owner still can', await fetchPhoto(owner, family), 200);
+    check('an administrator cannot', await fetchPhoto(root, family), 404);
+
+    // Nor can they see weight anywhere it used to appear.
+    const dashboard = await call('/people', { jar: adult });
+    check('the supporter dashboard loads', dashboard.status, 200);
+    check('and mentions no weight figure', /lbs? down|kg down|weight lost/i.test(dashboard.body), false);
+  }
 
   console.log('\nViewers cannot change photos');
   const patchPhoto = async (jar: Jar, id: string, body: Record<string, unknown>) =>
@@ -344,6 +387,65 @@ async function main() {
       (await postJson('/api/community', { action: 'delete', updateId }, outsider)).status,
       404
     );
+  }
+
+  console.log('\nPacts belong to one person');
+  {
+    const made = JSON.parse(
+      (await postJson(
+        '/api/pacts',
+        { action: 'create', name: 'No soda', goblinName: 'Goblin', habitKey: 'SODA' },
+        owner
+      )).body
+    );
+    check('an owner can create a pact', typeof made.pactId, 'string');
+
+    if (made.pactId) {
+      check(
+        'an outsider cannot record a day on it',
+        (await postJson('/api/pacts', { action: 'record_day', id: made.pactId }, outsider)).status,
+        404
+      );
+      check(
+        'nor edit it',
+        (await postJson('/api/pacts', { action: 'update', id: made.pactId, name: 'Hijacked' }, outsider)).status,
+        404
+      );
+      check(
+        'nor delete it',
+        (await postJson('/api/pacts', { action: 'delete', id: made.pactId }, outsider)).status,
+        404
+      );
+      check(
+        'a supporter cannot create one at all',
+        (await postJson('/api/pacts', { action: 'create', name: 'x', goblinName: 'g' }, kid)).status,
+        403
+      );
+      check('an outsider sees a 404 on the pact page', (await call(`/pacts/${made.pactId}`, { jar: outsider })).status, 404);
+    }
+  }
+
+  console.log('\nResetting only ever touches your own data');
+  {
+    check(
+      'the wrong password is refused',
+      (await postJson('/api/reset', { confirm: 'RESET', password: 'wrong' }, outsider)).status,
+      403
+    );
+    check(
+      'the confirmation must be exact',
+      (await postJson('/api/reset', { confirm: 'reset', password: 'password123' }, outsider)).status,
+      422
+    );
+    check(
+      'and there is no way to name someone else',
+      (await postJson('/api/reset', { confirm: 'RESET', password: 'password123', userId: owner.cookie }, outsider)).status,
+      200
+    );
+    // The outsider just reset themselves; the owner's data is untouched.
+    check('the other account still has its pacts', (await call('/api/pacts', { jar: owner })).status, 200);
+    check('and is still signed in', (await call('/today', { jar: owner })).status, 200);
+    check('while the reset account is sent back to setup', (await call('/today', { jar: outsider })).status, 307);
   }
 
   console.log('\nSetup is required, and private');

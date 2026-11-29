@@ -11,7 +11,7 @@ import type { OnboardingDraft } from '@/lib/onboarding-types';
  */
 const draftSchema = z
   .object({
-    step: z.number().int().min(1).max(8).optional(),
+    step: z.number().int().min(1).max(9).optional(),
     displayName: z.string().max(80).optional(),
     role: z.enum(['PARTICIPANT', 'SUPPORTER', 'BOTH']).optional(),
     birthYear: z.number().int().min(1900).max(2100).nullable().optional(),
@@ -45,6 +45,18 @@ const draftSchema = z
     photoIntervalDays: z.number().int().min(0).max(90).nullable().optional(),
     weighInFrequency: z.enum(['DAILY', 'WEEKLY', 'OCCASIONALLY', 'NEVER']).optional(),
     habits: z.array(z.string().max(80)).max(12).optional(),
+    pactHabitKey: z.string().max(40).optional(),
+    pactName: z.string().max(60).optional(),
+    goblinName: z.string().max(60).optional(),
+    goblinStyle: z.string().max(20).optional(),
+    pactMode: z.enum(['ELIMINATE', 'REDUCE']).optional(),
+    pactLimitAmount: z.number().min(0).max(1000).nullable().optional(),
+    pactBaselineAmount: z.number().min(0).max(1000).nullable().optional(),
+    pactBaselinePeriod: z.enum(['DAY', 'WEEK', 'MONTH']).optional(),
+    pactCostPerItem: z.number().min(0).max(10000).nullable().optional(),
+    pactTrackMoney: z.boolean().optional(),
+    pactMotivation: z.string().max(500).optional(),
+    pactShare: z.boolean().optional(),
     sharing: z.array(z.string().max(32)).max(20).optional(),
     remindersEnabled: z.boolean().optional(),
     quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
@@ -74,7 +86,7 @@ export async function POST(request: Request) {
     const draft = parsed.data.draft as OnboardingDraft;
 
     if (parsed.data.action === 'complete') {
-      await completeOnboarding(user.id, draft);
+      await completeOnboarding(user.id, draft, user.timezone);
       return { ok: true, completed: true };
     }
 

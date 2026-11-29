@@ -43,10 +43,32 @@ export function visibilitiesFor(role: FamilyRole): PhotoVisibility[] {
 
 /* ------------------------------------------------- default permission sets */
 
-export const ALL_FAMILY_MODULES: FamilyModule[] = [
-  'POP_PACT',
+/**
+ * Weight, body measurements and progress photos are private between a person
+ * and the app. There is no sharing toggle for them, no role that grants them,
+ * and no administrator override — this list is the single place the rule is
+ * enforced, and `resolveAccess` strips these from every scope it builds, so
+ * no route, page or export can hand them out even by mistake.
+ *
+ * Rows granting these may still exist from before the rule; they are ignored
+ * on read and swept by migration rather than trusted.
+ */
+export const PRIVATE_FOREVER_MODULES: FamilyModule[] = [
   'WEIGHT',
   'WEIGHT_TREND',
+  'MEASUREMENTS',
+  'PROGRESS_PHOTOS',
+];
+
+const PRIVATE_FOREVER = new Set<FamilyModule>(PRIVATE_FOREVER_MODULES);
+
+export function isPrivateForever(module: FamilyModule): boolean {
+  return PRIVATE_FOREVER.has(module);
+}
+
+/** Everything a person can choose to share. Deliberately excludes the above. */
+export const ALL_FAMILY_MODULES: FamilyModule[] = [
+  'POP_PACT',
   'WALKING',
   'RUCKING',
   'WATER',
@@ -54,17 +76,16 @@ export const ALL_FAMILY_MODULES: FamilyModule[] = [
   'TINY_WINS',
   'WORKOUTS',
   'DAILY_CHECKIN',
-  'MEASUREMENTS',
   'ELECTROLYTES',
-  'PROGRESS_PHOTOS',
   'TIMELINE',
   'MILESTONES',
 ];
 
 export const FAMILY_MODULE_LABELS: Record<FamilyModule, string> = {
-  POP_PACT: 'Pop Pact',
-  WEIGHT: 'Weight',
-  WEIGHT_TREND: 'Weight trend',
+  POP_PACT: 'Pacts',
+  // Retained so the enum stays exhaustive; never offered as a choice.
+  WEIGHT: 'Weight (private)',
+  WEIGHT_TREND: 'Weight trend (private)',
   WALKING: 'Walking',
   RUCKING: 'Rucking',
   WATER: 'Water',
@@ -72,9 +93,9 @@ export const FAMILY_MODULE_LABELS: Record<FamilyModule, string> = {
   TINY_WINS: 'Tiny Wins',
   WORKOUTS: 'Workouts',
   DAILY_CHECKIN: 'Daily check-in',
-  MEASUREMENTS: 'Measurements',
+  MEASUREMENTS: 'Measurements (private)',
   ELECTROLYTES: 'Electrolytes',
-  PROGRESS_PHOTOS: 'Progress photos',
+  PROGRESS_PHOTOS: 'Progress photos (private)',
   TIMELINE: 'Timeline',
   MILESTONES: 'Milestones',
 };
@@ -86,18 +107,15 @@ export const FAMILY_MODULE_LABELS: Record<FamilyModule, string> = {
 export const DEFAULT_PERMISSIONS: Record<'ADULT_VIEWER' | 'FAMILY_VIEWER', FamilyModule[]> = {
   ADULT_VIEWER: [
     'POP_PACT',
-    'WEIGHT',
-    'WEIGHT_TREND',
     'WALKING',
     'RUCKING',
     'WATER',
     'FASTING',
     'TINY_WINS',
     'WORKOUTS',
-    'PROGRESS_PHOTOS',
     'MILESTONES',
   ],
-  FAMILY_VIEWER: ['POP_PACT', 'WEIGHT', 'WALKING', 'RUCKING', 'TINY_WINS', 'MILESTONES', 'PROGRESS_PHOTOS'],
+  FAMILY_VIEWER: ['POP_PACT', 'WALKING', 'RUCKING', 'TINY_WINS', 'MILESTONES'],
 };
 
 /* --------------------------------------------------------- owner contexts */
@@ -153,6 +171,8 @@ export type AccessScope = {
   canWrite: boolean;
   modules: Set<FamilyModule>;
   visibilities: Set<PhotoVisibility>;
+  /** True only when someone is looking at their own data. */
+  isSelf: boolean;
 };
 
 /**
@@ -171,6 +191,7 @@ export async function resolveAccess(viewerId: string, ownerId: string): Promise<
       canWrite: true,
       modules: new Set(ALL_FAMILY_MODULES),
       visibilities: new Set(visibilitiesFor('OWNER')),
+      isSelf: true,
     };
   }
 
@@ -188,8 +209,16 @@ export async function resolveAccess(viewerId: string, ownerId: string): Promise<
     role: relationship.role,
     // A viewer never writes health data, whatever their role.
     canWrite: false,
-    modules: new Set(relationship.permissions.filter((p) => p.enabled).map((p) => p.module)),
-    visibilities: new Set(visibilitiesFor(relationship.role)),
+    // Permanently private modules are filtered out here rather than trusted
+    // to be absent: a stale grant row from before this rule cannot leak.
+    modules: new Set(
+      relationship.permissions
+        .filter((p) => p.enabled && !PRIVATE_FOREVER.has(p.module))
+        .map((p) => p.module)
+    ),
+    // Someone else's photos are never visible at any level.
+    visibilities: new Set<PhotoVisibility>(),
+    isSelf: false,
   };
 }
 
@@ -217,9 +246,16 @@ export async function requireViewAccess(ownerId: string, module?: FamilyModule):
 }
 
 export function canSee(scope: AccessScope, module: FamilyModule): boolean {
+  if (PRIVATE_FOREVER.has(module)) return scope.isSelf;
   return scope.modules.has(module);
 }
 
+/**
+ * Only the owner of a photo can ever see it. The visibility levels still
+ * exist on each photo and still govern what appears in that person's own
+ * exported graphics, but no second account passes this check.
+ */
 export function canSeePhoto(scope: AccessScope, visibility: PhotoVisibility): boolean {
-  return scope.modules.has('PROGRESS_PHOTOS') && scope.visibilities.has(visibility);
+  void visibility;
+  return scope.isSelf;
 }

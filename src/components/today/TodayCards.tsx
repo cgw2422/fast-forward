@@ -9,12 +9,19 @@ import { formatVolume, formatWeight, formatDistance, weightLabel, kgToDisplay } 
 import type { VolumeUnit, WeightUnit, DistanceUnit } from '@/lib/units';
 import { POP_COPY, MOVE_COPY } from '@/lib/copy';
 import { useToast } from '@/components/ui/Toast';
-import { PopGoblin } from '@/components/PopGoblin';
+import { Goblin, type GoblinStyle } from '@/components/pacts/Goblin';
 
 type Snapshot = {
   fast: { id: string; startIso: string; targetHours: number | null; presetLabel: string | null } | null;
-  popStreakDays: number;
-  popStartIso: string | null;
+  pact: {
+    id: string;
+    name: string;
+    goblinStyle: string;
+    mood: 'smug' | 'angry' | 'defeated';
+    currentStreak: number;
+    recordedToday: boolean;
+    savedLabel: string | null;
+  } | null;
   water: { totalMl: number; goalMl: number; progress: number; lastAt: Date | string | null };
   walk: {
     minutes: number;
@@ -296,35 +303,32 @@ export function TodayCards({
 
   cards.popPact = (
     <>
-      {modules.popPact ? (
-        <Link href="/pop-pact" className="ff-card ff-pressable block">
+      {modules.popPact && snapshot.pact ? (
+        <Link href={`/pacts/${snapshot.pact.id}`} className="ff-card ff-pressable block">
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
-              <div className="ff-label text-coral">The Pop Pact</div>
-              {snapshot.popStreakDays > 0 ? (
-                <>
-                  <div className="ff-metric">
-                    {snapshot.popStreakDays} day{snapshot.popStreakDays === 1 ? '' : 's'} pop-free
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate">{POP_COPY.keepingPromise}</p>
-                </>
-              ) : (
-                <>
-                  <div className="ff-metric text-cream/70">Starts soon</div>
-                  <p className="mt-0.5 text-xs text-slate">
-                    {snapshot.popStartIso
-                      ? `Day 1 is ${new Date(snapshot.popStartIso).toLocaleDateString(undefined, {
-                          month: 'short',
-                          day: 'numeric',
-                          timeZone: 'UTC',
-                        })}`
-                      : POP_COPY.keepingPromise}
-                  </p>
-                </>
-              )}
+              <div className="ff-label text-coral">{snapshot.pact.name}</div>
+              <div className="ff-metric">
+                {snapshot.pact.currentStreak} day{snapshot.pact.currentStreak === 1 ? '' : 's'}
+              </div>
+              <p className="mt-0.5 text-xs text-slate">
+                {snapshot.pact.recordedToday
+                  ? snapshot.pact.savedLabel ?? 'Today is recorded.'
+                  : 'Tap to record today.'}
+              </p>
             </div>
-            <PopGoblin size={54} mood="smug" />
+            <Goblin size={54} mood={snapshot.pact.mood} style={snapshot.pact.goblinStyle as GoblinStyle} />
           </div>
+        </Link>
+      ) : modules.popPact ? (
+        <Link href="/pacts/new" className="ff-card ff-pressable flex items-center gap-3">
+          <Goblin size={44} mood="smug" />
+          <div className="min-w-0 flex-1">
+            <div className="ff-label text-coral">My Pacts</div>
+            <div className="text-sm font-bold text-cream">Choose a goblin to beat</div>
+            <p className="mt-0.5 text-[11px] text-slate">Soda, energy drinks, scrolling — your call.</p>
+          </div>
+          <Chevron />
         </Link>
       ) : null}
     </>

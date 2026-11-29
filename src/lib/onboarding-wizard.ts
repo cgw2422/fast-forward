@@ -1,8 +1,9 @@
 import 'server-only';
 import { prisma } from './prisma';
+import { todayKey } from './dates';
 import { DEFAULT_MODULES } from './context';
 import { seedNewUserDefaults } from './onboarding';
-import { getOrCreatePact } from './poppact';
+import { presetFor } from './pacts';
 import { Prisma } from '@prisma/client';
 import type { FamilyModule, TrackingModule } from '@prisma/client';
 import {
@@ -22,13 +23,11 @@ const SHARING_TO_FAMILY_MODULES: Record<SharingKey, FamilyModule[]> = {
   // Challenge membership and the community feed are governed by the
   // relationship itself and by each post's visibility, not by a module grant.
   CHALLENGE: [],
-  WEIGHT: ['WEIGHT', 'WEIGHT_TREND'],
+  PACTS: ['POP_PACT', 'MILESTONES'],
   FOOD: ['DAILY_CHECKIN'],
   WATER: ['WATER'],
   HABITS: ['TINY_WINS'],
   ACTIVITY: ['WALKING', 'RUCKING', 'WORKOUTS'],
-  PHOTOS: ['PROGRESS_PHOTOS'],
-  HEALTH_READINGS: ['MEASUREMENTS'],
   UPDATES: ['TIMELINE'],
 };
 
@@ -137,7 +136,11 @@ const SUGGESTED_HABITS: Record<string, { name: string; identity: string }> = {
  * sharing grants, and it never deletes a log entry, a photo or a relationship.
  * Re-running setup later therefore cannot cost anyone their history.
  */
-export async function completeOnboarding(userId: string, draft: OnboardingDraft): Promise<void> {
+export async function completeOnboarding(
+  userId: string,
+  draft: OnboardingDraft,
+  timezone = 'America/Chicago'
+): Promise<void> {
   const role = draft.role ?? 'PARTICIPANT';
   const isParticipant = role !== 'SUPPORTER';
 
@@ -227,7 +230,38 @@ export async function completeOnboarding(userId: string, draft: OnboardingDraft)
     });
   }
 
-  if (selected.has('POP_PACT')) await getOrCreatePact(userId);
+  // The pact from "Choose your goblin", if they made one. Skipping the step
+  // leaves them with no pact at all rather than a soda one they never asked
+  // for; the module stays on so they can start one whenever.
+  if (draft.pactHabitKey) {
+    const preset = presetFor(draft.pactHabitKey);
+    const existing = await prisma.pact.findFirst({
+      where: { userId, habitKey: draft.pactHabitKey },
+    });
+    if (!existing) {
+      const start = todayKey(timezone);
+      await prisma.pact.create({
+        data: {
+          userId,
+          name: draft.pactName?.trim() || `No ${preset.label.toLowerCase()}`,
+          habitKey: draft.pactHabitKey,
+          goblinName: draft.goblinName?.trim() || preset.goblinName,
+          goblinStyle: draft.goblinStyle || preset.goblinStyle,
+          goblinIcon: preset.icon,
+          motivation: draft.pactMotivation?.trim() || null,
+          mode: draft.pactMode ?? 'ELIMINATE',
+          startDate: start,
+          streakStart: start,
+          limitAmount: draft.pactLimitAmount ?? null,
+          baselineAmount: draft.pactBaselineAmount ?? null,
+          baselinePeriod: draft.pactBaselinePeriod ?? 'DAY',
+          costPerItem: draft.pactTrackMoney ? (draft.pactCostPerItem ?? null) : null,
+          trackMoney: draft.pactTrackMoney ?? false,
+          shareWithSupporters: draft.pactShare ?? false,
+        },
+      });
+    }
+  }
 
   // Habits: the ones they typed, plus the two that are modules of their own.
   const wanted = [...(draft.habits ?? []).map((h) => h.trim()).filter(Boolean)];

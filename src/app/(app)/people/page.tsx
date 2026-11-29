@@ -69,10 +69,22 @@ export default async function FamilyPage({
               when: formatDate(snapshot.latestRuck.startedAt, user.timezone, 'MMM d'),
             }
           : null,
+        // Weight, the comparison derived from it, and progress photos are
+        // private to their owner, so they are not part of this payload at all.
         packCurrentKg: snapshot.packStats?.currentKg ?? null,
-        lostKg: snapshot.load?.lostKg ?? null,
-        percentOfLoss: snapshot.load?.percentOfLoss ?? null,
-        weightLostKg: snapshot.weightProgress?.lostKg ?? null,
+        pacts: snapshot.pacts.map((pact) => ({
+          id: pact.id,
+          name: pact.name,
+          goblinName: pact.goblinName,
+          goblinStyle: pact.goblinStyle,
+          currentStreak: pact.currentStreak,
+          longestStreak: pact.longestStreak,
+          milestones: pact.milestones.map((m) => ({
+            id: m.id,
+            label: m.label,
+            when: formatDate(m.earnedAt, user.timezone, 'MMM d'),
+          })),
+        })),
         habits: snapshot.habits,
         votesCast: snapshot.votesCast,
         votesTotal: snapshot.votesTotal,
@@ -80,11 +92,6 @@ export default async function FamilyPage({
           id: a.id,
           label: a.label,
           when: formatDate(a.unlockedAt, user.timezone, 'MMM d'),
-        })),
-        photos: snapshot.photos.map((p) => ({
-          id: p.id,
-          when: formatDate(p.capturedAt, user.timezone, 'MMM d, yyyy'),
-          angle: p.angle,
         })),
       }}
     />

@@ -21,6 +21,8 @@ import {
   type SharingKey,
 } from '@/lib/onboarding-types';
 import { kgToDisplay, displayToKg, weightLabel, mlToDisplay, displayToMl, volumeLabel } from '@/lib/units';
+import { Goblin, GOBLIN_STYLES, type GoblinStyle } from '@/components/pacts/Goblin';
+import { projectSavings } from '@/lib/pact-math';
 import type { VolumeUnit, WeightUnit } from '@/lib/units';
 
 type StepProps = {
@@ -1114,6 +1116,260 @@ export function StepSharing(
           </div>
         </>
       ) : null}
+    </StepShell>
+  );
+}
+
+/* -------------------------------------------------------------- step 9 */
+
+/**
+ * "Choose your goblin." Optional by design: plenty of people have nothing
+ * they want to quit, and the step says so rather than inventing a habit.
+ */
+export function StepGoblin(
+  props: StepProps & { presets: { key: string; label: string; goblinName: string; goblinStyle: string; icon: string; costly: boolean }[] }
+) {
+  const { draft, patch, next, back, skip, stepNumber, totalSteps, busy, presets } = props;
+  const chosen = draft.pactHabitKey;
+  const preset = presets.find((p) => p.key === chosen);
+
+  const projection = projectSavings(
+    draft.pactBaselineAmount ?? 0,
+    draft.pactBaselinePeriod ?? 'DAY',
+    draft.pactCostPerItem ?? 0,
+    draft.pactMode ?? 'ELIMINATE',
+    draft.pactLimitAmount ?? 0,
+    'DAY'
+  );
+
+  function choose(key: string) {
+    const found = presets.find((p) => p.key === key);
+    if (!found) return;
+    patch({
+      pactHabitKey: key,
+      pactName: key === 'CUSTOM' ? (draft.pactName ?? '') : `No ${found.label.toLowerCase()}`,
+      goblinName: found.goblinName,
+      goblinStyle: found.goblinStyle,
+      pactTrackMoney: found.costly,
+      pactMode: draft.pactMode ?? 'ELIMINATE',
+    });
+  }
+
+  return (
+    <StepShell
+      title="What habit do you want to conquer?"
+      intro="Give it a name and a face and it becomes something to beat. Entirely optional — skip it and you can start one any time."
+      stepNumber={stepNumber}
+      totalSteps={totalSteps}
+      onNext={next}
+      onBack={back}
+      onSkip={skip}
+      busy={busy}
+      nextLabel={chosen ? 'Continue' : 'Not right now'}
+    >
+      <div className="grid grid-cols-2 gap-2">
+        {presets.map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            onClick={() => choose(option.key)}
+            aria-pressed={chosen === option.key}
+            className={`flex items-center gap-2 rounded-2xl border p-3 text-left transition active:scale-[0.99] ${
+              chosen === option.key ? 'border-lime bg-lime/[0.09]' : 'border-hairline/[0.1] bg-surface'
+            }`}
+          >
+            <span className="text-lg">{option.icon}</span>
+            <span className="min-w-0 text-[13px] font-bold text-cream">{option.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {chosen ? (
+        <>
+          <div className="ff-card flex items-center gap-4">
+            <Goblin size={72} mood="smug" style={(draft.goblinStyle ?? 'CUP') as GoblinStyle} />
+            <div className="min-w-0 flex-1">
+              <Field label="Name your goblin">
+                <input
+                  className="ff-input"
+                  value={draft.goblinName ?? ''}
+                  onChange={(e) => patch({ goblinName: e.target.value })}
+                  placeholder={preset?.goblinName ?? 'My Goblin'}
+                />
+              </Field>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {GOBLIN_STYLES.map((style) => (
+              <button
+                key={style.value}
+                type="button"
+                onClick={() => patch({ goblinStyle: style.value })}
+                aria-label={`Goblin style: ${style.label}`}
+                aria-pressed={(draft.goblinStyle ?? 'CUP') === style.value}
+                className={`rounded-xl border p-1.5 transition ${
+                  (draft.goblinStyle ?? 'CUP') === style.value
+                    ? 'border-lime bg-lime/10'
+                    : 'border-hairline/[0.1]'
+                }`}
+              >
+                <Goblin size={34} style={style.value} mood="smug" />
+              </button>
+            ))}
+          </div>
+
+          <Field label="Name your pact">
+            <input
+              className="ff-input"
+              value={draft.pactName ?? ''}
+              onChange={(e) => patch({ pactName: e.target.value })}
+              placeholder="No energy drinks"
+            />
+          </Field>
+
+          <div className="grid grid-cols-2 gap-2">
+            <ChoiceCard
+              selected={(draft.pactMode ?? 'ELIMINATE') === 'ELIMINATE'}
+              onClick={() => patch({ pactMode: 'ELIMINATE' })}
+              title="Cut it out"
+              hint="None at all"
+            />
+            <ChoiceCard
+              selected={draft.pactMode === 'REDUCE'}
+              onClick={() => patch({ pactMode: 'REDUCE' })}
+              title="Cut it down"
+              hint="Stay under a limit"
+            />
+          </div>
+
+          {draft.pactMode === 'REDUCE' ? (
+            <Field label="Daily limit">
+              <input
+                className="ff-input"
+                type="number"
+                inputMode="decimal"
+                placeholder="1"
+                value={draft.pactLimitAmount ?? ''}
+                onChange={(e) =>
+                  patch({ pactLimitAmount: e.target.value ? Number(e.target.value) : null })
+                }
+              />
+            </Field>
+          ) : null}
+
+          <Field
+            label="How many were you having?"
+            hint="Only used to estimate what you avoid. Leave it blank if you would rather not guess."
+          >
+            <div className="flex gap-2">
+              <input
+                className="ff-input flex-1"
+                type="number"
+                inputMode="decimal"
+                placeholder="2"
+                value={draft.pactBaselineAmount ?? ''}
+                onChange={(e) =>
+                  patch({ pactBaselineAmount: e.target.value ? Number(e.target.value) : null })
+                }
+              />
+              <select
+                className="ff-input w-32"
+                aria-label="Baseline period"
+                value={draft.pactBaselinePeriod ?? 'DAY'}
+                onChange={(e) =>
+                  patch({ pactBaselinePeriod: e.target.value as 'DAY' | 'WEEK' | 'MONTH' })
+                }
+              >
+                <option value="DAY">a day</option>
+                <option value="WEEK">a week</option>
+                <option value="MONTH">a month</option>
+              </select>
+            </div>
+          </Field>
+
+          <label className="flex items-center justify-between rounded-2xl border border-hairline/[0.1] bg-surface px-4 py-3">
+            <span className="text-[14px] font-bold text-cream">Track money saved</span>
+            <input
+              type="checkbox"
+              className="h-5 w-5 accent-lime"
+              checked={draft.pactTrackMoney ?? false}
+              onChange={(e) => patch({ pactTrackMoney: e.target.checked })}
+            />
+          </label>
+
+          {draft.pactTrackMoney ? (
+            <Field label="Average cost each">
+              <input
+                className="ff-input"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                placeholder="3.00"
+                value={draft.pactCostPerItem ?? ''}
+                onChange={(e) =>
+                  patch({ pactCostPerItem: e.target.value ? Number(e.target.value) : null })
+                }
+              />
+            </Field>
+          ) : null}
+
+          {draft.pactTrackMoney && projection.perDay > 0 ? (
+            <div className="rounded-2xl border border-lime/25 bg-lime/[0.07] p-4">
+              <div className="ff-label text-lime">If this holds, you would save</div>
+              <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px]">
+                {[
+                  ['A week', projection.perWeek],
+                  ['30 days', projection.days30],
+                  ['90 days', projection.days90],
+                  ['A year', projection.perYear],
+                ].map(([label, value]) => (
+                  <div key={label as string} className="flex justify-between">
+                    <span className="text-slate">{label}</span>
+                    <span className="font-bold tabular-nums text-cream">
+                      {(value as number).toLocaleString('en-US', {
+                        style: 'currency',
+                        currency: 'USD',
+                        maximumFractionDigits: 0,
+                      })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-slate">
+                A projection. What you actually bank is counted from the days you record.
+              </p>
+            </div>
+          ) : null}
+
+          <Field label="Why does this matter?" hint="You will see this when a craving hits.">
+            <textarea
+              className="ff-input min-h-[4.5rem] resize-none"
+              value={draft.pactMotivation ?? ''}
+              onChange={(e) => patch({ pactMotivation: e.target.value })}
+              placeholder="So I can keep up with my kids."
+            />
+          </Field>
+
+          <label className="flex items-center justify-between rounded-2xl border border-hairline/[0.1] bg-surface px-4 py-3">
+            <span>
+              <span className="block text-[14px] font-bold text-cream">Share with supporters</span>
+              <span className="block text-[11px] text-slate">Streak and milestones only</span>
+            </span>
+            <input
+              type="checkbox"
+              className="h-5 w-5 accent-lime"
+              checked={draft.pactShare ?? false}
+              onChange={(e) => patch({ pactShare: e.target.checked })}
+            />
+          </label>
+        </>
+      ) : (
+        <PrivacyNote>
+          Nothing you want to quit right now? That is a perfectly good answer. You can start a pact
+          later from My Pacts whenever something comes to mind.
+        </PrivacyNote>
+      )}
     </StepShell>
   );
 }

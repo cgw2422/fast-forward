@@ -9,6 +9,7 @@ import {
   StepCalories,
   StepDailyGoals,
   StepGoals,
+  StepGoblin,
   StepModules,
   StepSharing,
   StepWelcome,
@@ -31,6 +32,7 @@ export function OnboardingWizard({
   challengeDays,
   hasChallenge,
   pendingInvitations,
+  habitPresets,
 }: {
   initialDraft: OnboardingDraft;
   firstName: string;
@@ -40,6 +42,7 @@ export function OnboardingWizard({
   challengeDays: number | null;
   hasChallenge: boolean;
   pendingInvitations: { id: string; from: string; kind: string; challenge: string | null }[];
+  habitPresets: { key: string; label: string; goblinName: string; goblinStyle: string; icon: string; costly: boolean }[];
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -129,6 +132,7 @@ export function OnboardingWizard({
   if (step === 4) return <StepCalories {...shared} />;
   if (step === 5) return <StepModules {...shared} catalogue={catalogue} />;
   if (step === 6) return <StepDailyGoals {...shared} />;
+  if (step === 9) return <StepGoblin {...shared} skip={next} presets={habitPresets} />;
   if (step === 7) {
     return (
       <StepSharing

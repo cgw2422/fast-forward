@@ -34,7 +34,7 @@ const SECTIONS: Section[] = [
       { href: '/settings/profile', label: 'Profile & timezone', icon: '👤' },
       { href: '/settings/units', label: 'Units & appearance', icon: '📐', participantOnly: true },
       { href: '/settings/dashboard', label: 'Dashboard layout', icon: '🧩', participantOnly: true },
-      { href: '/welcome?again=1', label: 'Run setup again', icon: '🪄' },
+      { href: '/settings/start-over', label: 'Start over', icon: '🪄' },
       { href: '/settings/notifications', label: 'Notifications', icon: '🔔' },
       { href: '/settings/goals', label: 'Goals & fasting', icon: '🎚', participantOnly: true },
       { href: '/settings/tracking', label: 'What I track', icon: '🎛', participantOnly: true },

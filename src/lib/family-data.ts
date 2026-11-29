@@ -1,9 +1,16 @@
 import 'server-only';
 import { prisma } from './prisma';
 import { dayRange, todayKey, weekdayIndex } from './dates';
-import { streakDays } from './poppact';
 import { getLoadComparison, getPackStats } from './ruck';
 import type { AccessScope } from './authz';
+
+/** Days from the streak anchor to today, inclusive. */
+function pactStreak(streakStart: Date, timezone: string): number {
+  const today = todayKey(timezone);
+  const diff = Math.round((today.getTime() - streakStart.getTime()) / 86_400_000);
+  return Math.max(0, diff + 1);
+}
+
 
 /**
  * Builds the family dashboard. Every section is gated on a module the owner
@@ -16,9 +23,17 @@ export async function getFamilySnapshot(scope: AccessScope, timezone: string, no
   const range = { gte: start, lt: end };
   const has = (m: Parameters<typeof scope.modules.has>[0]) => scope.modules.has(m);
 
-  const [pact, walks, rucks, weights, habits, completions, achievements, packStats, load, photos] =
+  const [sharedPacts, walks, rucks, habits, completions, achievements, packStats] =
     await Promise.all([
-      has('POP_PACT') ? prisma.popPact.findUnique({ where: { userId: ownerId } }) : null,
+      // Pacts a person chose to share. Streak, goblin and milestones only —
+      // never a figure derived from weight.
+      has('POP_PACT')
+        ? prisma.pact.findMany({
+            where: { userId: ownerId, status: 'ACTIVE', shareWithSupporters: true },
+            include: { milestones: { orderBy: { earnedAt: 'desc' }, take: 3 } },
+            orderBy: { createdAt: 'asc' },
+          })
+        : null,
       has('WALKING')
         ? prisma.walkEntry.aggregate({
             where: { userId: ownerId, loggedAt: range },
@@ -27,9 +42,6 @@ export async function getFamilySnapshot(scope: AccessScope, timezone: string, no
         : null,
       has('RUCKING')
         ? prisma.ruckSession.findFirst({ where: { userId: ownerId }, orderBy: { startedAt: 'desc' } })
-        : null,
-      has('WEIGHT')
-        ? prisma.weightEntry.findMany({ where: { userId: ownerId }, orderBy: { loggedAt: 'asc' } })
         : null,
       has('TINY_WINS')
         ? prisma.habit.findMany({ where: { userId: ownerId, active: true }, orderBy: { sortOrder: 'asc' } })
@@ -41,32 +53,30 @@ export async function getFamilySnapshot(scope: AccessScope, timezone: string, no
         ? prisma.achievement.findMany({ where: { userId: ownerId }, orderBy: { unlockedAt: 'desc' }, take: 6 })
         : null,
       has('RUCKING') ? getPackStats(ownerId) : null,
-      has('RUCKING') || has('WEIGHT') ? getLoadComparison(ownerId) : null,
-      has('PROGRESS_PHOTOS')
-        ? prisma.progressPhoto.findMany({
-            where: { userId: ownerId, visibility: { in: Array.from(scope.visibilities) } },
-            orderBy: { capturedAt: 'desc' },
-            take: 6,
-            select: { id: true, capturedAt: true, angle: true },
-          })
-        : null,
     ]);
 
-  // Weight is deliberately coarse for family: total progress, not today's number.
-  let weightProgress: { lostKg: number; startKg: number; currentKg: number } | null = null;
-  if (weights && weights.length >= 2) {
-    const startKg = weights[0].weightKg;
-    const currentKg = weights[weights.length - 1].weightKg;
-    weightProgress = { lostKg: startKg - currentKg, startKg, currentKg };
-  }
+  // Weight, body measurements and progress photos are not in this snapshot
+  // at all. They are private to the person they belong to, so there is no
+  // query to gate and nothing for a caller to accidentally render.
 
   const dow = weekdayIndex(now, timezone);
   const scheduled = (habits ?? []).filter((h) => h.scheduleDays.includes(dow));
   const doneIds = new Set((completions ?? []).filter((c) => c.status !== 'SKIPPED').map((c) => c.habitId));
 
   return {
-    popStreak: pact ? streakDays(pact, timezone) : null,
-    promiseKeptToday: pact ? streakDays(pact, timezone) > 0 : null,
+    pacts: (sharedPacts ?? []).map((pact) => ({
+      id: pact.id,
+      name: pact.name,
+      goblinName: pact.goblinName,
+      goblinStyle: pact.goblinStyle,
+      currentStreak: pactStreak(pact.streakStart, timezone),
+      longestStreak: pact.longestStreakDays,
+      trackMoney: pact.trackMoney,
+      milestones: pact.milestones.map((m) => ({ id: m.id, label: m.label, earnedAt: m.earnedAt })),
+    })),
+    popStreak: sharedPacts && sharedPacts.length > 0 ? pactStreak(sharedPacts[0]!.streakStart, timezone) : null,
+    promiseKeptToday:
+      sharedPacts && sharedPacts.length > 0 ? pactStreak(sharedPacts[0]!.streakStart, timezone) > 0 : null,
     walkMinutes: walks ? (walks._sum.minutes ?? 0) : null,
     walkMeters: walks ? (walks._sum.distanceMeters ?? 0) : null,
     latestRuck: rucks
@@ -78,12 +88,12 @@ export async function getFamilySnapshot(scope: AccessScope, timezone: string, no
         }
       : null,
     packStats,
-    load,
-    weightProgress,
+    load: null,
+    weightProgress: null,
     habits: scheduled.map((h) => ({ id: h.id, name: h.name, done: doneIds.has(h.id) })),
     votesCast: scheduled.filter((h) => doneIds.has(h.id)).length,
     votesTotal: scheduled.length,
     achievements: (achievements ?? []).map((a) => ({ id: a.id, label: a.label, unlockedAt: a.unlockedAt })),
-    photos: (photos ?? []).map((p) => ({ id: p.id, capturedAt: p.capturedAt, angle: p.angle })),
+    photos: [] as { id: string; capturedAt: Date; angle: string }[],
   };
 }

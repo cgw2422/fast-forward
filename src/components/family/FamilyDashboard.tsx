@@ -5,10 +5,20 @@ import { useRouter } from 'next/navigation';
 import { Sheet } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toast';
 import { LogoMark } from '@/components/brand/Logo';
+import { Goblin, type GoblinStyle } from '@/components/pacts/Goblin';
 import { formatDistance, kgToDisplay, weightLabel, type DistanceUnit, type WeightUnit } from '@/lib/units';
 
 type Snapshot = {
   popStreak: number | null;
+  pacts: {
+    id: string;
+    name: string;
+    goblinName: string;
+    goblinStyle: string;
+    currentStreak: number;
+    longestStreak: number;
+    milestones: { id: string; label: string; when: string }[];
+  }[];
   promiseKeptToday: boolean | null;
   walkMinutes: number | null;
   walkMeters: number | null;
@@ -19,14 +29,12 @@ type Snapshot = {
     when: string;
   } | null;
   packCurrentKg: number | null;
-  lostKg: number | null;
-  percentOfLoss: number | null;
-  weightLostKg: number | null;
+
   habits: { id: string; name: string; done: boolean }[];
   votesCast: number;
   votesTotal: number;
   achievements: { id: string; label: string; when: string }[];
-  photos: { id: string; when: string; angle: string }[];
+
 };
 
 const QUICK_CHEERS = [
@@ -36,6 +44,13 @@ const QUICK_CHEERS = [
   'Saw your walk today — nice work.',
   'Thinking about you today.',
 ];
+
+/** Mirrors the progression on the owner's own dashboard. */
+function goblinMoodFor(streak: number): 'smug' | 'angry' | 'defeated' {
+  if (streak >= 30) return 'defeated';
+  if (streak >= 3) return 'angry';
+  return 'smug';
+}
 
 export function FamilyDashboard({
   ownerId,
@@ -63,13 +78,12 @@ export function FamilyDashboard({
   // Everything in the snapshot is permission-filtered server-side, so an empty
   // snapshot means nothing has been shared rather than nothing has happened.
   const nothingShared =
+    snapshot.pacts.length === 0 &&
     snapshot.popStreak === null &&
     snapshot.walkMinutes === null &&
     snapshot.latestRuck === null &&
     snapshot.packCurrentKg === null &&
-    snapshot.weightLostKg === null &&
     snapshot.habits.length === 0 &&
-    snapshot.photos.length === 0 &&
     snapshot.achievements.length === 0;
   const { toast } = useToast();
   const [composerOpen, setComposerOpen] = useState(false);
@@ -152,27 +166,36 @@ export function FamilyDashboard({
       ) : null}
 
       <div className="space-y-3">
-        {snapshot.popStreak !== null ? (
-          <div className="ff-card">
-            <div className="ff-label text-coral">The Pop Pact</div>
-            <div className="mt-1 text-[2.4rem] font-black leading-none tracking-tight text-cream">
-              {snapshot.popStreak}
-              <span className="ml-2 text-lg font-bold text-slate">
-                day{snapshot.popStreak === 1 ? '' : 's'} pop-free
-              </span>
-            </div>
-            {snapshot.promiseKeptToday ? (
-              <div className="mt-3 flex items-center gap-2 border-t border-white/[0.06] pt-3">
-                <span className="grid h-6 w-6 place-items-center rounded-lg bg-mint text-midnight">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                </span>
-                <span className="text-xs font-bold uppercase tracking-wider text-mint">Promise kept today</span>
+        {snapshot.pacts.map((pact) => (
+          <div key={pact.id} className="ff-card">
+            <div className="flex items-center gap-3">
+              <Goblin size={56} mood={goblinMoodFor(pact.currentStreak)} style={pact.goblinStyle as GoblinStyle} />
+              <div className="min-w-0 flex-1">
+                <div className="ff-label text-coral">{pact.name}</div>
+                <div className="text-[2.2rem] font-black leading-none tracking-tight text-cream">
+                  {pact.currentStreak}
+                  <span className="ml-2 text-base font-bold text-slate">
+                    day{pact.currentStreak === 1 ? '' : 's'}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate">
+                  Best run {pact.longestStreak} day{pact.longestStreak === 1 ? '' : 's'}
+                </p>
               </div>
+            </div>
+            {pact.milestones.length > 0 ? (
+              <ul className="mt-3 space-y-1.5 border-t border-white/[0.06] pt-3">
+                {pact.milestones.map((milestone) => (
+                  <li key={milestone.id} className="flex items-center gap-2 text-[12px]">
+                    <span>🏅</span>
+                    <span className="flex-1 font-semibold text-cream">{milestone.label}</span>
+                    <span className="text-slate">{milestone.when}</span>
+                  </li>
+                ))}
+              </ul>
             ) : null}
           </div>
-        ) : null}
+        ))}
 
         {snapshot.walkMinutes !== null ? (
           <div className="ff-card flex items-center gap-3">
@@ -208,25 +231,6 @@ export function FamilyDashboard({
                 {snapshot.latestRuck.durationMinutes} min
               </p>
             ) : null}
-            {snapshot.percentOfLoss !== null && snapshot.lostKg && snapshot.lostKg > 0 ? (
-              <p className="mt-3 border-t border-white/[0.06] pt-3 text-[13px] leading-relaxed text-cream/85">
-                {snapshot.percentOfLoss}% of the weight {ownerName} has lost is now weight they{' '}
-                <span className="font-bold text-lime">choose</span> to carry.
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {snapshot.weightLostKg !== null && snapshot.weightLostKg > 0 ? (
-          <div className="ff-card flex items-center gap-3">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-midnight text-lg">📉</span>
-            <div>
-              <div className="ff-label">Progress</div>
-              <div className="text-2xl font-extrabold text-cream">
-                {weight(snapshot.weightLostKg)}
-                <span className="text-sm font-bold text-slate"> down</span>
-              </div>
-            </div>
           </div>
         ) : null}
 
@@ -256,26 +260,6 @@ export function FamilyDashboard({
                 </li>
               ))}
             </ul>
-          </div>
-        ) : null}
-
-        {snapshot.photos.length > 0 ? (
-          <div className="ff-card">
-            <div className="ff-label mb-3">Shared photos</div>
-            <div className="grid grid-cols-3 gap-2">
-              {snapshot.photos.map((photo) => (
-                <div key={photo.id} className="overflow-hidden rounded-xl bg-midnight">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/api/photos/${photo.id}/file`}
-                    alt={`Progress photo from ${photo.when}`}
-                    className="aspect-[3/4] w-full object-cover"
-                    loading="lazy"
-                  />
-                  <div className="px-1.5 py-1 text-[9px] font-semibold text-slate">{photo.when}</div>
-                </div>
-              ))}
-            </div>
           </div>
         ) : null}
 

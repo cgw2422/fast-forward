@@ -19,7 +19,7 @@ export const DASHBOARD_CARDS: {
   { key: 'challenge', label: 'Challenge day', hint: 'Day count and days remaining' },
   { key: 'fasting', label: 'The Fast Lane', hint: 'Current or last fast', module: 'FASTING' },
   { key: 'calories', label: 'Food & calories', hint: "Today's total against your target", module: 'CALORIES' },
-  { key: 'popPact', label: 'The Pop Pact', hint: 'Days pop-free', module: 'POP_PACT' },
+  { key: 'popPact', label: 'My Pacts', hint: 'Your current streak and goblin', module: 'POP_PACT' },
   { key: 'water', label: 'Hydration Station', hint: 'Water against your goal', module: 'WATER' },
   { key: 'walking', label: 'Walk This Weigh', hint: 'Minutes and steps', module: 'WALKING' },
   { key: 'weight', label: 'Weight', hint: 'Latest weigh-in and trend', module: 'WEIGHT' },

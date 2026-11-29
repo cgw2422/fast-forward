@@ -71,6 +71,7 @@ model User {
   timelineEvents     TimelineEvent[]
   achievements       Achievement[]
   progressPhotos     ProgressPhoto[]
+  pacts              Pact[]
   ruckSessions       RuckSession[]
   packWeights        PackWeightEntry[]
 
@@ -698,6 +699,143 @@ enum PopPactEventType {
   DISTRACTION_USED
   MILESTONE
   NOTE
+}
+
+/// How a pact treats the habit: gone entirely, or kept under a limit.
+enum PactMode {
+  ELIMINATE
+  REDUCE
+}
+
+enum PactPeriod {
+  DAY
+  WEEK
+  MONTH
+}
+
+enum PactStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
+}
+
+/// What a recorded day actually looked like. Days with no record count as
+/// neither kept nor broken, so savings are never inferred from silence.
+enum PactDayStatus {
+  CLEAN
+  WITHIN_LIMIT
+  SLIP
+}
+
+enum PactMilestoneKind {
+  STREAK
+  CUMULATIVE
+  MONEY
+  ITEMS
+}
+
+/// A personal pact against one habit, with its own goblin. The original Pop
+/// Pact is one of these after migration; nothing about it is soda-specific.
+model Pact {
+  id     String @id @default(cuid())
+  userId String
+
+  name        String
+  /// Preset key ("SODA", "ENERGY_DRINKS", ...) or "CUSTOM".
+  habitKey    String   @default("CUSTOM")
+  goblinName  String
+  /// Which goblin artwork to draw.
+  goblinStyle String   @default("CUP")
+  goblinIcon  String?
+  motivation  String?
+  /// Extra reasons, shown when a craving hits.
+  reasons     String[] @default([])
+
+  mode      PactMode   @default(ELIMINATE)
+  startDate DateTime   @db.Date
+  endDate   DateTime?  @db.Date
+  status    PactStatus @default(ACTIVE)
+
+  /// Current streak anchor and the best run so far, preserved across slips.
+  streakStart       DateTime @db.Date
+  longestStreakDays Int      @default(0)
+
+  /// Allowed amount when reducing rather than eliminating.
+  limitAmount Float?
+  limitPeriod PactPeriod @default(DAY)
+
+  /// What they were doing before, used for the savings estimate.
+  baselineAmount Float?
+  baselinePeriod PactPeriod @default(DAY)
+  costPerItem    Float?
+  currency       String     @default("USD")
+  /// Money tracking is optional: plenty of habits have no price tag.
+  trackMoney     Boolean    @default(false)
+
+  shareWithSupporters Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  days       PactDay[]
+  events     PactEvent[]
+  milestones PactMilestone[]
+
+  @@index([userId, status])
+}
+
+/// One recorded day. The baseline and price are copied in at the time, so
+/// changing them later never rewrites savings already banked.
+model PactDay {
+  id     String        @id @default(cuid())
+  pactId String
+  date   DateTime      @db.Date
+  status PactDayStatus @default(CLEAN)
+
+  /// How many of the thing actually happened that day.
+  itemsConsumed  Float @default(0)
+  /// The baseline per day in force when this was recorded.
+  baselinePerDay Float @default(0)
+  /// The price per item in force when this was recorded.
+  costPerItem    Float @default(0)
+
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pact Pact @relation(fields: [pactId], references: [id], onDelete: Cascade)
+
+  @@unique([pactId, date])
+  @@index([pactId, date])
+}
+
+model PactEvent {
+  id         String           @id @default(cuid())
+  pactId     String
+  type       PopPactEventType
+  occurredAt DateTime         @default(now())
+  note       String?
+
+  pact Pact @relation(fields: [pactId], references: [id], onDelete: Cascade)
+
+  @@index([pactId, occurredAt])
+}
+
+model PactMilestone {
+  id       String            @id @default(cuid())
+  pactId   String
+  key      String
+  kind     PactMilestoneKind
+  label    String
+  message  String
+  earnedAt DateTime          @default(now())
+
+  pact Pact @relation(fields: [pactId], references: [id], onDelete: Cascade)
+
+  @@unique([pactId, key])
+  @@index([pactId, earnedAt])
 }
 
 model PopPact {

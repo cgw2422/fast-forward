@@ -7,15 +7,12 @@ import {
   waterReminderBody,
   SMART_WATER,
   MOVE_COPY,
-  POP_COPY,
   FAST_COPY,
   FAST_MILESTONE_HOURS,
   EVENING_COPY,
   type NagLevel,
   type Personality,
 } from './copy';
-import { streakDays, earnedMilestones } from './poppact';
-import { unlockAchievement } from './achievements';
 import { evaluateWaterReminder } from './water-logic';
 import { challengeProgress } from './challenge';
 import { preferredName } from './names';
@@ -177,19 +174,39 @@ export async function runReminderTick(now = new Date()): Promise<TickResult> {
       }
     }
 
-    /* -------------------------------------------------------- pop pact */
-    if (pref.popEnabled && !quiet && user.popPact && timeHasPassed(now, tz, pref.popTime)) {
-      const days = streakDays(user.popPact, tz);
-      const sent = await sendOnce(user.id, `pop:${day}`, {
-        kind: 'pop',
-        title: POP_COPY.dailyTitle(days),
-        body: POP_COPY.dailyBody,
-        url: '/pop-pact',
-        tag: 'ff-pop',
+    /* ----------------------------------------------------------- pacts */
+    // One nudge for the pact with the longest run going, naming their own
+    // goblin rather than assuming anyone is fighting soda.
+    if (pref.popEnabled && !quiet && timeHasPassed(now, tz, pref.popTime)) {
+      const pacts = await prisma.pact.findMany({
+        where: { userId: user.id, status: 'ACTIVE' },
+        orderBy: { streakStart: 'asc' },
       });
-      if (sent) {
-        result.sent += 1;
-        result.details.push(`pop -> ${user.email}`);
+      const todayDate = todayKey(tz);
+
+      for (const pact of pacts) {
+        const alreadyRecorded = await prisma.pactDay.findUnique({
+          where: { pactId_date: { pactId: pact.id, date: todayDate } },
+        });
+        if (alreadyRecorded) continue;
+
+        const days = Math.max(
+          0,
+          Math.round((todayDate.getTime() - pact.streakStart.getTime()) / 86_400_000) + 1
+        );
+        const sent = await sendOnce(user.id, `pact:${pact.id}:${day}`, {
+          kind: 'pact',
+          title: `${pact.name} — day ${days}`,
+          body: `${pact.goblinName} is still waiting. Record today when you get a moment.`,
+          url: `/pacts/${pact.id}`,
+          tag: 'ff-pact',
+        });
+        if (sent) {
+          result.sent += 1;
+          result.details.push(`pact ${pact.name} -> ${user.email}`);
+        }
+        // One pact reminder a day is a nudge; five is nagging.
+        break;
       }
     }
 
@@ -335,159 +352,10 @@ export async function runReminderTick(now = new Date()): Promise<TickResult> {
       }
     }
 
-    /* ------------------------------------------ pop pact milestones */
-    if (user.popPact) {
-      const days = streakDays(user.popPact, tz);
-      for (const milestone of earnedMilestones(days)) {
-        const label = await unlockAchievement({
-          userId: user.id,
-          key: milestone.key,
-          category: 'pop_pact',
-          label: milestone.label,
-        });
-        if (label && !quiet) {
-          const sent = await sendOnce(user.id, `pop_milestone:${milestone.key}`, {
-            kind: 'pop_milestone',
-            title: label,
-            body: `${milestone.days} days pop-free. Promise kept.`,
-            url: '/pop-pact',
-            tag: 'ff-pop-milestone',
-          });
-          if (sent) result.sent += 1;
-        }
-      }
-    }
-
-    /* ------------------------------------------------------- food log */
-    // A nudge to record the day, never a comment on what or how much was eaten.
-    if (pref.foodLogEnabled && !quiet && timeHasPassed(now, tz, pref.foodLogTime)) {
-      const logged = await prisma.foodLogEntry.count({
-        where: { userId: user.id, date: todayKey(tz) },
-      });
-      if (logged === 0) {
-        const sent = await sendOnce(user.id, `food:${day}`, {
-          kind: 'food',
-          title: 'Log today while you remember',
-          body: `Nothing recorded yet, ${firstName}. A rough entry beats a blank day.`,
-          url: '/food',
-          tag: 'ff-food',
-        });
-        if (sent) {
-          result.sent += 1;
-          result.details.push(`food -> ${user.email}`);
-        }
-      }
-    }
-
-    /* -------------------------------------------------------- weigh-in */
-    // Honour the cadence chosen in setup: a weekly weigher should not be
-    // asked every morning, and someone who said never is never asked.
-    const weighInDue =
-      settings.weighInFrequency === 'DAILY' ||
-      (settings.weighInFrequency === 'WEEKLY' && weekdayIndex(now, tz) === 1);
-
-    if (pref.weighInEnabled && weighInDue && !quiet && timeHasPassed(now, tz, pref.weighInTime)) {
-      const { start, end } = dayRange(now, tz);
-      const weighed = await prisma.weightEntry.count({
-        where: { userId: user.id, loggedAt: { gte: start, lt: end } },
-      });
-      if (weighed === 0) {
-        const sent = await sendOnce(user.id, `weighin:${day}`, {
-          kind: 'weighin',
-          title: 'Step on the scale',
-          body: 'One number, no verdict. The trend is what matters.',
-          url: '/weight',
-          tag: 'ff-weighin',
-        });
-        if (sent) {
-          result.sent += 1;
-          result.details.push(`weighin -> ${user.email}`);
-        }
-      }
-    }
-
-    /* --------------------------------------------------- progress photo */
-    // Weekly, on the same weekday the person started, so it never becomes daily.
-    const photoInterval = settings.photoIntervalDays;
-    if (
-      pref.photoReminderEnabled &&
-      photoInterval > 0 &&
-      !quiet &&
-      weekdayIndex(now, tz) === 0 &&
-      nowMinutes >= 10 * 60
-    ) {
-      const since = new Date(now.getTime() - (photoInterval - 1) * 86_400_000);
-      const recent = await prisma.progressPhoto.count({
-        where: { userId: user.id, capturedAt: { gte: since } },
-      });
-      if (recent === 0) {
-        const sent = await sendOnce(user.id, `photo:${day}`, {
-          kind: 'photo',
-          title: 'Time for this week\u2019s photo',
-          body: 'Same spot, same light. Future you will want the comparison.',
-          url: '/forward-focus',
-          tag: 'ff-photo',
-        });
-        if (sent) {
-          result.sent += 1;
-          result.details.push(`photo -> ${user.email}`);
-        }
-      }
-    }
-
-    /* ------------------------------------------------------- check-in */
-    if (pref.checkInEnabled && !quiet && timeHasPassed(now, tz, pref.checkInTime)) {
-      const done = await prisma.dailyCheckIn.count({
-        where: { userId: user.id, date: todayKey(tz) },
-      });
-      if (done === 0) {
-        const sent = await sendOnce(user.id, `checkin:${day}`, {
-          kind: 'checkin',
-          title: 'How did today actually go?',
-          body: 'Two taps and a sentence. That is the whole check-in.',
-          url: '/check-in',
-          tag: 'ff-checkin',
-        });
-        if (sent) {
-          result.sent += 1;
-          result.details.push(`checkin -> ${user.email}`);
-        }
-      }
-    }
-
-    /* ---------------------------------------------------- weekly report */
-    // Monday morning, covering the week that just finished.
-    if (pref.weeklyReportEnabled && !quiet && weekdayIndex(now, tz) === 1 && nowMinutes >= 8 * 60) {
-      const sent = await sendOnce(user.id, `weekly:${day}`, {
-        kind: 'weekly',
-        title: 'Your week in review',
-        body: 'Here is how consistently you showed up.',
-        url: '/reports',
-        tag: 'ff-weekly',
-      });
-      if (sent) {
-        result.sent += 1;
-        result.details.push(`weekly -> ${user.email}`);
-      }
-    }
-
-    /* ------------------------------------------------ challenge milestone */
-    if (pref.challengeMilestonesEnabled && !quiet && nowMinutes >= 9 * 60) {
-      const milestone = await challengeMilestoneFor(user.id, tz);
-      if (milestone) {
-        const sent = await sendOnce(user.id, `challenge:${milestone.key}`, {
-          kind: 'challenge',
-          title: milestone.title,
-          body: milestone.body,
-          url: '/challenges',
-          tag: 'ff-challenge',
-        });
-        if (sent) {
-          result.sent += 1;
-          result.details.push(`challenge -> ${user.email}`);
-        }
-      }
-    }
+    /* ----------------------------------------------- pact milestones */
+    // Awarded when a day is recorded, in the pact API. Nothing to do here:
+    // the tick would otherwise award a streak milestone for days nobody
+    // confirmed, which is exactly what the recorded-days rule exists to stop.
 
     /* ------------------------------------------------- evening recap */
     if (pref.eveningCheckEnabled && timeHasPassed(now, tz, pref.eveningCheckTime)) {
@@ -673,7 +541,7 @@ export async function buildEveningSummary(userId: string, timezone: string, now 
 
   const [prefs, pact, water, walks, electrolytes, activeFast, habits, completions] = await Promise.all([
     prisma.userPreference.findUnique({ where: { userId } }),
-    prisma.popPact.findUnique({ where: { userId } }),
+    prisma.pact.findFirst({ where: { userId, status: 'ACTIVE' }, orderBy: { streakStart: 'asc' } }),
     prisma.waterEntry.aggregate({ where: { userId, loggedAt: range }, _sum: { volumeMl: true } }),
     prisma.walkEntry.aggregate({ where: { userId, loggedAt: range }, _sum: { minutes: true } }),
     prisma.electrolyteEntry.count({ where: { userId, loggedAt: range } }),
@@ -689,8 +557,11 @@ export async function buildEveningSummary(userId: string, timezone: string, now 
   const lines: string[] = [];
 
   if (pact) {
-    const days = streakDays(pact, timezone);
-    lines.push(`🤝 Pop Pact — ${days} day${days === 1 ? '' : 's'}`);
+    const days = Math.max(
+      0,
+      Math.round((todayKey(timezone).getTime() - pact.streakStart.getTime()) / 86_400_000) + 1
+    );
+    lines.push(`👾 ${pact.name} — ${days} day${days === 1 ? '' : 's'}`);
   }
 
   const totalMl = water._sum.volumeMl ?? 0;

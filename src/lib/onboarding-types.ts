@@ -40,26 +40,27 @@ export const GOAL_MODULE_HINTS: Record<string, string[]> = {
   SUPPORT_OTHERS: [],
 };
 
+/**
+ * What can be shared. Weight, body measurements and progress photos are not
+ * on this list and never will be: they are private to the person they belong
+ * to, with no toggle to change that. See PRIVATE_FOREVER_MODULES in authz.ts.
+ */
 export type SharingKey =
   | 'CHALLENGE'
-  | 'WEIGHT'
+  | 'PACTS'
   | 'FOOD'
   | 'WATER'
   | 'HABITS'
   | 'ACTIVITY'
-  | 'PHOTOS'
-  | 'HEALTH_READINGS'
   | 'UPDATES';
 
 export const SHARING_OPTIONS: { value: SharingKey; label: string; hint: string }[] = [
   { value: 'CHALLENGE', label: 'Challenge participation', hint: 'That you are in it, and the day count' },
-  { value: 'WEIGHT', label: 'Weight progress', hint: 'How much you have lost, not the number on the scale' },
+  { value: 'PACTS', label: 'Pact progress', hint: 'Streaks, milestones and your goblin' },
   { value: 'FOOD', label: 'Food logging', hint: 'That you logged, not what you ate' },
   { value: 'WATER', label: 'Water tracking', hint: 'Daily totals against your goal' },
   { value: 'HABITS', label: 'Habit completion', hint: 'Which tiny wins you ticked off' },
   { value: 'ACTIVITY', label: 'Activity', hint: 'Walks, steps, workouts and rucks' },
-  { value: 'PHOTOS', label: 'Progress photos', hint: 'Only photos you mark as shareable' },
-  { value: 'HEALTH_READINGS', label: 'Health readings', hint: 'Blood pressure, glucose, sleep and the rest' },
   { value: 'UPDATES', label: 'Personal updates', hint: 'What you post to the community feed' },
 ];
 
@@ -115,6 +116,20 @@ export type OnboardingDraft = {
   weighInFrequency?: 'DAILY' | 'WEEKLY' | 'OCCASIONALLY' | 'NEVER';
   habits?: string[];
 
+  // Step 6b — the pact
+  pactHabitKey?: string;
+  pactName?: string;
+  goblinName?: string;
+  goblinStyle?: string;
+  pactMode?: 'ELIMINATE' | 'REDUCE';
+  pactLimitAmount?: number | null;
+  pactBaselineAmount?: number | null;
+  pactBaselinePeriod?: 'DAY' | 'WEEK' | 'MONTH';
+  pactCostPerItem?: number | null;
+  pactTrackMoney?: boolean;
+  pactMotivation?: string;
+  pactShare?: boolean;
+
   // Step 7 — challenge, sharing, reminders
   sharing?: SharingKey[];
   remindersEnabled?: boolean;
@@ -128,7 +143,7 @@ export const TOTAL_STEPS = 7;
 /** Supporters skip the health setup entirely; they see three steps. */
 export function stepsFor(role: Role | undefined): number[] {
   if (role === 'SUPPORTER') return [1, 7, 8];
-  return [1, 2, 3, 4, 5, 6, 7, 8];
+  return [1, 2, 3, 4, 5, 6, 9, 7, 8];
 }
 
 export const STEP_TITLES: Record<number, string> = {
@@ -140,4 +155,5 @@ export const STEP_TITLES: Record<number, string> = {
   6: 'Daily goals',
   7: 'Sharing & reminders',
   8: 'All set',
+  9: 'Choose your goblin',
 };

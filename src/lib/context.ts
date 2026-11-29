@@ -31,7 +31,7 @@ export const DEFAULT_MODULES: {
   { module: 'WATER', enabled: true, label: 'Water', group: 'Nutrition', hint: 'Hydration Station' },
   { module: 'ELECTROLYTES', enabled: false, label: 'Electrolytes', group: 'Nutrition' },
   { module: 'FASTING', enabled: false, label: 'Fasting log', group: 'Nutrition', hint: 'Entirely optional' },
-  { module: 'POP_PACT', enabled: false, label: 'Pop Pact', group: 'Nutrition', hint: 'Days without soda' },
+  { module: 'POP_PACT', enabled: true, label: 'My Pacts', group: 'Personal development', hint: 'Beat a habit, one day at a time' },
 
   // --- Body progress
   { module: 'WEIGHT', enabled: true, label: 'Weight', group: 'Body progress' },

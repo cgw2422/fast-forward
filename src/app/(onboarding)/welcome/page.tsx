@@ -5,6 +5,7 @@ import { DEFAULT_MODULES } from '@/lib/context';
 import { loadOnboarding } from '@/lib/onboarding-wizard';
 import { getActiveChallenge, challengeProgress } from '@/lib/challenge';
 import { pendingInvitationsFor } from '@/lib/invitations';
+import { HABIT_PRESETS } from '@/lib/pacts';
 import { preferredName } from '@/lib/names';
 import { OnboardingWizard } from '@/components/onboarding/OnboardingWizard';
 
@@ -57,6 +58,7 @@ export default async function WelcomePage({
       }))}
       challengeDays={progress?.totalDays ?? null}
       hasChallenge={Boolean(membership)}
+      habitPresets={HABIT_PRESETS}
       pendingInvitations={invitations.map((invitation) => ({
         id: invitation.id,
         from: preferredName(invitation.createdBy),

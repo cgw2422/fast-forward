@@ -7,6 +7,7 @@ import { getDayTotals, getCalorieGoal } from '@/lib/food';
 import { getActiveChallenge, challengeProgress } from '@/lib/challenge';
 import { getDashboardLayout } from '@/lib/dashboard';
 import { getTodayVitals } from '@/lib/vitals-data';
+import { listPacts } from '@/lib/pacts';
 import { greeting, formatDate, formatTime } from '@/lib/dates';
 import { preferredName } from '@/lib/names';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
@@ -44,14 +45,20 @@ function TodayFallback() {
 async function TodayContent() {
   const ctx = await getParticipantContext();
   const now = new Date();
-  const [snapshot, food, calorieGoal, membership, layout, vitals] = await Promise.all([
+  const [snapshot, food, calorieGoal, membership, layout, vitals, pacts] = await Promise.all([
     getTodaySnapshot(ctx),
     getDayTotals(ctx.user.id, now, ctx.timezone),
     getCalorieGoal(ctx.user.id),
     getActiveChallenge(ctx.user.id),
     getDashboardLayout(ctx),
     getTodayVitals(ctx),
+    listPacts(ctx.user.id, ctx.timezone),
   ]);
+
+  // The card shows one pact: the active one with the longest run going.
+  const primary = pacts.summaries
+    .filter((s) => s.pact.status === 'ACTIVE')
+    .sort((a, b) => b.streak.currentStreak - a.streak.currentStreak)[0];
 
   const progress = membership ? challengeProgress(membership.challenge, ctx.timezone) : null;
   const challenge =
@@ -102,6 +109,24 @@ async function TodayContent() {
           },
           challenge,
           vitals,
+          pact: primary
+            ? {
+                id: primary.pact.id,
+                name: primary.pact.name,
+                goblinStyle: primary.pact.goblinStyle,
+                mood: primary.goblin.mood,
+                currentStreak: primary.streak.currentStreak,
+                recordedToday: primary.recordedToday,
+                savedLabel:
+                  primary.pact.trackMoney && primary.savings.savedTotal > 0
+                    ? `${primary.savings.savedTotal.toLocaleString('en-US', {
+                        style: 'currency',
+                        currency: 'USD',
+                        maximumFractionDigits: 0,
+                      })} saved so far.`
+                    : null,
+              }
+            : null,
         }}
         prefs={{
           volumeUnit: ctx.prefs.volumeUnit,

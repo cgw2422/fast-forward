@@ -24,10 +24,10 @@ export async function loadPhotoForRequester(
   const scope = await resolveAccess(user.id, photo.userId);
   if (!scope) throw new NotFoundError();
 
-  if (scope.role !== 'OWNER') {
-    if (!scope.modules.has('PROGRESS_PHOTOS')) throw new NotFoundError();
-    if (!scope.visibilities.has(photo.visibility)) throw new NotFoundError();
-  }
+  // Progress photos belong to one person. There is no relationship, role or
+  // visibility level that lets a second account fetch the bytes, so the only
+  // check that matters is whether this is the owner.
+  if (!scope.isSelf) throw new NotFoundError();
 
   return { photo, scope };
 }
@@ -35,8 +35,7 @@ export async function loadPhotoForRequester(
 /** The visibility levels a requester may list for an owner, or null if none. */
 export async function listablePhotosFilter(viewerId: string, ownerId: string) {
   const scope = await resolveAccess(viewerId, ownerId);
-  if (!scope) return null;
-  if (scope.role !== 'OWNER' && !scope.modules.has('PROGRESS_PHOTOS')) return null;
+  if (!scope || !scope.isSelf) return null;
   return { scope, visibilities: Array.from(scope.visibilities) };
 }
 
