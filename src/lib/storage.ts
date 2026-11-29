@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash, randomUUID } from 'crypto';
 import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
+import { mkdirSync, statSync } from 'fs';
 import { dirname, join, normalize, resolve, sep } from 'path';
 
 /**
@@ -185,4 +186,49 @@ export function sniffImageType(buffer: Buffer): string | null {
     return 'image/webp';
   }
   return null;
+}
+
+/**
+ * Whether the photo directory is genuinely on its own mounted volume.
+ *
+ * A path check is not enough: on Railway, `/data` exists whether or not a
+ * Volume is attached, and without one every photo disappears on the next
+ * deploy. Comparing device ids tells the difference — a mounted volume is a
+ * different device from the container's root filesystem.
+ */
+export function storagePersistence(): {
+  driver: string;
+  dir: string;
+  persistent: boolean;
+  detail: string;
+} {
+  const driver = storage().name;
+  const dir = storageRoot();
+
+  if (driver === 's3') {
+    return { driver, dir, persistent: true, detail: 'Object storage — survives every deploy.' };
+  }
+
+  try {
+    mkdirSync(dir, { recursive: true });
+    const here = statSync(dir).dev;
+    const root = statSync('/').dev;
+    if (here !== root) {
+      return { driver, dir, persistent: true, detail: 'A volume is mounted here.' };
+    }
+    return {
+      driver,
+      dir,
+      persistent: false,
+      detail:
+        'This is the container filesystem, not a mounted volume. Photos here are lost on the next deploy — add a Volume in Railway mounted at /data.',
+    };
+  } catch (error) {
+    return {
+      driver,
+      dir,
+      persistent: false,
+      detail: `Could not check the mount: ${error instanceof Error ? error.message : 'unknown error'}`,
+    };
+  }
 }

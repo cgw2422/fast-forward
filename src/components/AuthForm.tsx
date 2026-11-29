@@ -74,12 +74,14 @@ export function AuthForm({
           <div className="mt-6 rounded-2xl border border-lime/25 bg-lime/[0.07] p-4">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-lime">You&apos;ve been invited</p>
             <p className="mt-1.5 text-[15px] font-semibold text-cream">
-              {invite.ownerName} wants you to follow their progress.
+              {invite.kind === 'PARTICIPANT'
+                ? `${invite.ownerName} invited you to track alongside them.`
+                : `${invite.ownerName} wants you to follow their progress.`}
             </p>
             <p className="mt-1 text-xs text-slate">
               {invite.kind === 'PARTICIPANT'
-                ? 'You&apos;ll track your own health data and share what you choose.'
-                : 'You&apos;ll see what they choose to share — and you can cheer them on.'}
+                ? 'You\u2019ll track your own health data and share only what you choose.'
+                : 'You\u2019ll see what they choose to share \u2014 and you can cheer them on.'}
             </p>
           </div>
         ) : null}

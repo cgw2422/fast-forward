@@ -32,7 +32,7 @@ export function AdminDashboard({
   invites: { id: string; name: string; kind: string; createdBy: string; expires: string; forExisting: boolean }[];
   challenges: { id: string; name: string; status: string; participants: number; range: string }[];
   stats: Record<string, number>;
-  storage: { driver: string; dir: string; persistent: boolean };
+  storage: { driver: string; dir: string; persistent: boolean; detail: string };
   openRegistration: boolean;
 }) {
   const router = useRouter();
@@ -201,18 +201,17 @@ export function AdminDashboard({
             <Row>
               <span className="flex-1 text-sm font-semibold text-cream">Persistent</span>
               <span className={`text-sm font-bold ${storage.persistent ? 'text-mint' : 'text-coral'}`}>
-                {storage.persistent ? 'Yes' : 'Not verified'}
+                {storage.persistent ? 'Yes' : 'No'}
               </span>
             </Row>
           </SettingsGroup>
-          {!storage.persistent ? (
-            <div className="rounded-2xl border border-coral/25 bg-coral/[0.07] p-4">
-              <p className="text-[13px] leading-relaxed text-cream/90">
-                Photos are being written somewhere that may not survive a redeploy. On Railway, add a Volume
-                to this service mounted at <code className="text-lime">/data</code>, then redeploy.
-              </p>
-            </div>
-          ) : null}
+          <div
+            className={`rounded-2xl border p-4 ${
+              storage.persistent ? 'border-white/[0.06] bg-surface' : 'border-coral/25 bg-coral/[0.07]'
+            }`}
+          >
+            <p className="text-[13px] leading-relaxed text-cream/90">{storage.detail}</p>
+          </div>
 
           <SettingsGroup title="Usage">
             {[

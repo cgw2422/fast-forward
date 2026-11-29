@@ -4,7 +4,7 @@ import { requireUser } from '@/lib/auth';
 import { formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { AdminDashboard } from '@/components/admin/AdminDashboard';
-import { storage } from '@/lib/storage';
+import { storagePersistence } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,10 +52,8 @@ export default async function AdminPage() {
 
   const [foodCount, weightCount, waterCount, habitCount, photoCount, pushCount] = counts;
 
-  // Report the storage driver honestly rather than claiming persistence.
-  const driver = storage().name;
-  const storageDir = process.env.FF_STORAGE_DIR || '/data/ff-photos';
-  const persistent = driver === 's3' || storageDir.startsWith('/data');
+  // Reports what is actually mounted, not what the path looks like.
+  const storageInfo = storagePersistence();
 
   return (
     <>
@@ -99,7 +97,7 @@ export default async function AdminPage() {
           pushCount,
           photoMb: Math.round(((photoBytes._sum.sizeBytes ?? 0) / 1024 / 1024) * 10) / 10,
         }}
-        storage={{ driver, dir: storageDir, persistent }}
+        storage={storageInfo}
         openRegistration={registration?.value === 'true'}
       />
     </>
