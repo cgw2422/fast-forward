@@ -15,32 +15,27 @@ export const DASHBOARD_CARDS: {
   module?: TrackingModule;
   /** Cards that only appear when there is something to say. */
   conditional?: boolean;
+  /**
+   * Starts life in the "More" group: real trackers, used less often than the
+   * daily ones. Anybody can move them out, and their own choice wins.
+   */
+  secondary?: boolean;
 }[] = [
-  // Appears only in the days after a week closes, and disappears once opened.
+  // Appears only in the days after a week closes, and can be dismissed.
   { key: 'recap', label: 'Weekly recap', hint: 'Shown when a new recap is ready', conditional: true },
-  { key: 'challenge', label: 'Challenge day', hint: 'Day count and days remaining' },
-  { key: 'fasting', label: 'The Fast Lane', hint: 'Current or last fast', module: 'FASTING' },
+  // Votes come first: they are the thing the day is actually scored on.
+  { key: 'habits', label: "Today's Votes", hint: 'Tiny wins to tick off', module: 'HABITS' },
   { key: 'calories', label: 'Food & calories', hint: "Today's total against your target", module: 'CALORIES' },
-  { key: 'popPact', label: 'My Pacts', hint: 'Your current streak and goblin', module: 'POP_PACT' },
   { key: 'water', label: 'Hydration Station', hint: 'Water against your goal', module: 'WATER' },
   { key: 'walking', label: 'Walk This Weigh', hint: 'Minutes and steps', module: 'WALKING' },
   { key: 'weight', label: 'Weight', hint: 'Latest weigh-in and trend', module: 'WEIGHT' },
-  { key: 'habits', label: "Today's Votes", hint: 'Tiny wins to tick off', module: 'HABITS' },
-  { key: 'vitals', label: 'Vitals', hint: 'Blood pressure, heart rate, sleep, glucose, ketones' },
-  { key: 'ruck', label: 'Pack It Forward', hint: 'Rucking and pack weight', module: 'RUCKING' },
-  { key: 'electrolytes', label: 'Electrolytes', hint: "Today's servings", module: 'ELECTROLYTES' },
+  { key: 'fasting', label: 'The Fast Lane', hint: 'Current or last fast', module: 'FASTING' },
   { key: 'checkIn', label: 'Check-in', hint: 'Whether today is written down', module: 'DAILY_CHECKIN' },
-  { key: 'messages', label: 'Family messages', hint: 'Pinned and unread encouragement', conditional: true },
-  // Only for people who actually support someone, so it never takes space on
-  // a dashboard it does not apply to.
-  {
-    key: 'supporting',
-    label: 'People I support',
-    hint: 'Their streaks, and a tap to cheer them on',
-    conditional: true,
-  },
-  { key: 'photos', label: 'Forward Focus', hint: 'Progress photo reminders', module: 'PHOTOS', conditional: true },
-  { key: 'quickLinks', label: "Today's timeline", hint: 'A link to everything logged today' },
+  { key: 'vitals', label: 'Vitals', hint: 'Blood pressure, heart rate, sleep, glucose, ketones', secondary: true },
+  { key: 'ruck', label: 'Pack It Forward', hint: 'Rucking and pack weight', module: 'RUCKING', secondary: true },
+  { key: 'electrolytes', label: 'Electrolytes', hint: "Today's servings", module: 'ELECTROLYTES', secondary: true },
+  { key: 'photos', label: 'Forward Focus', hint: 'Progress photo reminders', module: 'PHOTOS', conditional: true, secondary: true },
+  { key: 'quickLinks', label: "Today's timeline", hint: 'A link to everything logged today', secondary: true },
 ];
 
 export const DEFAULT_CARD_ORDER = DASHBOARD_CARDS.map((c) => c.key);
@@ -52,6 +47,8 @@ export type CardPreference = {
   pinned: boolean;
   /** Collapsed cards show their headline row only. */
   collapsed: boolean;
+  /** In the "More" group, which opens on request. */
+  inMore: boolean;
 };
 
 /**
@@ -76,6 +73,9 @@ export async function getDashboardLayout(ctx: AppContext): Promise<CardPreferenc
         visible: row?.visible ?? true,
         pinned: row?.pinned ?? false,
         collapsed: row?.collapsed ?? false,
+        // Their own choice wins; the default only decides for a card they
+        // have never moved.
+        inMore: row ? row.inMore : (card.secondary ?? false),
         sortOrder: row?.sortOrder ?? defaultIndex,
         defaultIndex,
       };
@@ -88,13 +88,19 @@ export async function getDashboardLayout(ctx: AppContext): Promise<CardPreferenc
         a.sortOrder - b.sortOrder ||
         a.defaultIndex - b.defaultIndex
     )
-    .map(({ key, visible, pinned, collapsed }) => ({ key, visible, pinned, collapsed }));
+    .map(({ key, visible, pinned, collapsed, inMore }) => ({
+      key,
+      visible,
+      pinned,
+      collapsed,
+      inMore,
+    }));
 }
 
 /** Replaces the whole layout in one go; keys the user cannot use are ignored. */
 export async function saveDashboardLayout(
   userId: string,
-  order: { key: string; visible: boolean; pinned?: boolean; collapsed?: boolean }[]
+  order: { key: string; visible: boolean; pinned?: boolean; collapsed?: boolean; inMore?: boolean }[]
 ): Promise<void> {
   const known = new Set(DASHBOARD_CARDS.map((c) => c.key));
   const rows = order.filter((entry) => known.has(entry.key));
@@ -108,6 +114,7 @@ export async function saveDashboardLayout(
           sortOrder: index,
           pinned: entry.pinned ?? false,
           collapsed: entry.collapsed ?? false,
+          inMore: entry.inMore ?? false,
         },
         create: {
           userId,
@@ -116,6 +123,7 @@ export async function saveDashboardLayout(
           sortOrder: index,
           pinned: entry.pinned ?? false,
           collapsed: entry.collapsed ?? false,
+          inMore: entry.inMore ?? false,
         },
       })
     )

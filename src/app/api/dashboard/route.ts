@@ -11,6 +11,7 @@ const schema = z.object({
         visible: z.boolean(),
         pinned: z.boolean().optional(),
         collapsed: z.boolean().optional(),
+        inMore: z.boolean().optional(),
       })
     )
     .min(1)

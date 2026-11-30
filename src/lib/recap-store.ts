@@ -422,14 +422,24 @@ export async function availableRecap(
 
   const row = await prisma.weeklyRecap.findUnique({
     where: { userId_weekStart: { userId, weekStart: fromIso(week) } },
-    select: { seenAt: true, data: true },
+    select: { seenAt: true, dismissedAt: true, data: true },
   });
-  if (!row || row.seenAt) return null;
+  // Dismissing takes it off the dashboard; the recap itself is kept and
+  // stays readable from Progress, which is where old weeks live anyway.
+  if (!row || row.seenAt || row.dismissedAt) return null;
 
   const data = row.data as unknown as Recap | null;
   if (!data || data.activeDays === 0) return null;
 
   return { weekStart: week, label: weekLabel(week) };
+}
+
+/** Takes the card off the dashboard without touching the recap itself. */
+export async function dismissRecap(userId: string, weekStart: string) {
+  await prisma.weeklyRecap.updateMany({
+    where: { userId, weekStart: fromIso(weekStart), dismissedAt: null },
+    data: { dismissedAt: new Date() },
+  });
 }
 
 /** Reads one week, computing and storing it on first request. */

@@ -4,7 +4,7 @@ import { getContext } from '@/lib/context';
 import { handler, fail } from '@/lib/api';
 import { NotFoundError } from '@/lib/authz';
 import { fromIso, weekStartFor } from '@/lib/recap-week';
-import { saveRecap } from '@/lib/recap-store';
+import { dismissRecap, saveRecap } from '@/lib/recap-store';
 
 /**
  * Next week's focus, and rebuilding a week on demand.
@@ -40,18 +40,31 @@ export async function PATCH(request: Request) {
   });
 }
 
-const rebuildSchema = z.object({
+const postSchema = z.object({
+  /** "dismiss" takes the card off the dashboard; anything else rebuilds. */
+  action: z.enum(['rebuild', 'dismiss']).default('rebuild'),
   weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
-/** Recomputes a week from the entries, for when history has been corrected. */
+/**
+ * Rebuilding a week from its entries, for when history has been corrected,
+ * and taking the recap card off the dashboard.
+ *
+ * Dismissing touches the card only: the recap is kept and stays readable
+ * from Progress, so it is tidying rather than deleting.
+ */
 export async function POST(request: Request) {
-  const parsed = rebuildSchema.safeParse(await request.json().catch(() => ({})));
+  const parsed = postSchema.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return fail(parsed.error.issues[0].message, 422);
 
   return handler(async () => {
     const ctx = await getContext();
-    await saveRecap(ctx, weekStartFor(parsed.data.weekStart));
+    const week = weekStartFor(parsed.data.weekStart);
+    if (parsed.data.action === 'dismiss') {
+      await dismissRecap(ctx.user.id, week);
+    } else {
+      await saveRecap(ctx, week);
+    }
     return { ok: true };
   });
 }

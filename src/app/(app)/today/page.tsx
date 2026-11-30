@@ -11,6 +11,7 @@ import { getProgressSummary } from '@/lib/progress';
 import { getTodayVitals } from '@/lib/vitals-data';
 import { listPacts } from '@/lib/pacts';
 import { supportStrip } from '@/lib/support';
+import { unreadCount } from '@/lib/notifications';
 import { progressFor, vocabularyFor } from '@/lib/pact-config';
 import { recentCheers } from '@/lib/cheers';
 import { availableRecap } from '@/lib/recap-store';
@@ -72,6 +73,7 @@ async function TodayContent() {
     waterPresets,
     cheers,
     recap,
+    unread,
     supporting,
   ] = await Promise.all([
       getTodaySnapshot(ctx),
@@ -90,6 +92,9 @@ async function TodayContent() {
       }),
       recentCheers(ctx.user.id, new Date(now.getTime() - 7 * 86_400_000), 5),
       availableRecap(ctx.user.id, ctx.timezone),
+      // What the bell shows: counted from the things themselves, so it
+      // cannot drift away from what the centre lists.
+      unreadCount(ctx.user.id),
       // Anyone can support someone, whether or not they track anything
       // themselves, so this is not behind a module.
       supportStrip(ctx.user.id, ctx.timezone),
@@ -162,6 +167,9 @@ async function TodayContent() {
       percent: day.percent,
       level: day.level,
       isToday: day.date === todayIso,
+      // A finished day with nothing on it is a different thing from today
+      // with nothing on it yet, and the strip says which.
+      isPast: day.date < todayIso,
     };
   });
 
@@ -225,7 +233,8 @@ async function TodayContent() {
             ? []
             : pactVocab.quickAdd.slice(0, 2).map((amount) => ({
                 amount,
-                label: `+${pactVocab.amount(amount)}`,
+                // The short unit, so two buttons do not crowd out the name.
+                label: `+${amount}${pactVocab.unitShort ? ` ${pactVocab.unitShort}` : ''}`,
               })),
         savedLabel: savedTotal > 0 ? money(savedTotal) : null,
         savedWeekLabel: savedWeek > 0 ? money(savedWeek) : null,
@@ -249,52 +258,56 @@ async function TodayContent() {
 
   return (
     <div className="animate-fade-up">
-      <header className="flex items-start justify-between pb-2.5 pt-6 safe-top">
-        <div>
-          <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-cream">
-            {greeting(now, ctx.timezone)}, {firstName(ctx.user)}.
-          </h1>
-          <p className="mt-0.5 text-[12px] font-semibold text-slate">
-            {formatDate(now, ctx.timezone).toUpperCase()}
-          </p>
-        </div>
-        <Link
-          href="/settings/profile"
-          aria-label="Profile"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-hairline/20 bg-raised text-[13px] font-bold text-lime"
-        >
-          {firstName(ctx.user).slice(0, 1).toUpperCase()}
-        </Link>
-      </header>
-
-      {/* Whose dashboard to look at. Only shown once there is somebody to
-          switch to, so a solo account keeps the space. */}
-      {supporting.length > 0 ? (
-        <DashboardSwitcher
-          me={{ id: ctx.user.id, name: firstName(ctx.user), avatarKey: ctx.user.avatarKey }}
-          people={supporting.map((person) => ({
-            id: person.id,
-            name: person.name,
-            avatarKey: person.avatarKey,
-            goblinStyle: person.goblinStyle,
-            hasNews: person.hasNews,
-            newsLabel: person.newsLabel,
-          }))}
-        />
-      ) : null}
-
       <TodayDashboard
+        header={{
+          greeting: greeting(now, ctx.timezone),
+          firstName: firstName(ctx.user),
+          dateLabel: formatDate(now, ctx.timezone).toUpperCase(),
+          user: { id: ctx.user.id, name: firstName(ctx.user), avatarKey: ctx.user.avatarKey },
+          unread,
+        }}
+        switcher={
+          supporting.length > 0 ? (
+            <DashboardSwitcher
+              me={{ id: ctx.user.id, name: firstName(ctx.user), avatarKey: ctx.user.avatarKey }}
+              people={supporting.map((person) => ({
+                id: person.id,
+                name: person.name,
+                avatarKey: person.avatarKey,
+                goblinStyle: person.goblinStyle,
+                hasNews: person.hasNews,
+                newsLabel: person.newsLabel,
+              }))}
+            />
+          ) : null
+        }
         hero={{
           percent: completion.percent,
           met: completion.met,
           total: completion.total,
           basis: completion.basis,
           week,
+          challenge,
+          pact: pactCard
+            ? {
+                id: pactCard.id,
+                name: pactCard.name,
+                goblinName: pactCard.goblinName,
+                goblinStyle: pactCard.goblinStyle,
+                mood: pactCard.mood,
+                currentStreak: pactCard.currentStreak,
+                unitOfTime: pactCard.unitOfTime,
+                recordedToday: pactCard.recordedToday,
+                statusLine: pactCard.todayLabel ?? pactCard.goalSentence,
+                quickAdd: pactCard.quickAdd,
+              }
+            : null,
         }}
         cards={visible.map((card) => ({
           key: card.key,
           pinned: card.pinned,
           collapsed: card.collapsed,
+          inMore: card.inMore,
         }))}
         arrange={layout.map((card) => ({
           key: card.key,
@@ -303,6 +316,7 @@ async function TodayContent() {
           visible: card.visible,
           pinned: card.pinned,
           collapsed: card.collapsed,
+          inMore: card.inMore,
         }))}
         trends={trends}
         waterPresets={waterPresets.map((preset) => ({
@@ -384,7 +398,11 @@ async function TodayContent() {
             latest: person.latest,
           })),
           recap: recap
-            ? { weekLabel: recap.label, href: `/recap/${recap.weekStart}` }
+            ? {
+                weekLabel: recap.label,
+                href: `/recap/${recap.weekStart}`,
+                weekStart: recap.weekStart,
+              }
             : null,
         }}
       />

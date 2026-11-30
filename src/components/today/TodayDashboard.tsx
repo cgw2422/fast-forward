@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { DayHero, type WeekDay } from '@/components/today/DayHero';
+import { DayHero } from '@/components/today/DayHero';
+import { TodayHeader } from '@/components/today/TodayHeader';
 import { TodayCards, type CardState, type Trends, type WaterPresetChip } from '@/components/today/TodayCards';
 import { ArrangeSheet, type ArrangeCard } from '@/components/today/ArrangeSheet';
 
@@ -13,13 +14,18 @@ import { ArrangeSheet, type ArrangeCard } from '@/components/today/ArrangeSheet'
  */
 export function TodayDashboard({
   hero,
+  header,
   cards,
   arrange,
   ...rest
 }: {
-  hero: { percent: number; met: number; total: number; basis: 'votes' | 'trackers' | 'none'; week: WeekDay[] };
+  hero: React.ComponentProps<typeof DayHero>;
+  /** Everything the header shows, so it can open the arrange sheet. */
+  header: Omit<React.ComponentProps<typeof TodayHeader>, 'onArrange'>;
   cards: CardState[];
   arrange: ArrangeCard[];
+  /** The profile switcher, rendered between the header and the hero. */
+  switcher?: React.ReactNode;
   snapshot: React.ComponentProps<typeof TodayCards>['snapshot'];
   prefs: React.ComponentProps<typeof TodayCards>['prefs'];
   modules: React.ComponentProps<typeof TodayCards>['modules'];
@@ -29,6 +35,7 @@ export function TodayDashboard({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [local, setLocal] = useState<CardState[]>(cards);
+  const { switcher, ...cardProps } = rest;
 
   /** Collapsing from the card itself saves straight away — it is one bit. */
   async function toggleCollapse(key: string) {
@@ -46,6 +53,7 @@ export function TodayDashboard({
           visible: card.visible,
           pinned: card.pinned,
           collapsed: byKey.get(card.key)?.collapsed ?? card.collapsed,
+          inMore: card.inMore,
         })),
       }),
     }).catch(() => {});
@@ -54,16 +62,15 @@ export function TodayDashboard({
 
   return (
     <>
-      <div className="mb-2">
+      <TodayHeader {...header} onArrange={() => setOpen(true)} />
+
+      {switcher}
+
+      <div className="mb-2 mt-2">
         <DayHero {...hero} />
       </div>
 
-      <TodayCards
-        {...rest}
-        layout={local}
-        onArrange={() => setOpen(true)}
-        onToggleCollapse={toggleCollapse}
-      />
+      <TodayCards {...cardProps} layout={local} onToggleCollapse={toggleCollapse} />
 
       <ArrangeSheet open={open} onClose={() => setOpen(false)} cards={arrange} />
     </>

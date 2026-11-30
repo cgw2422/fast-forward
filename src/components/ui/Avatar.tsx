@@ -1,9 +1,18 @@
+'use client';
+
+import { useState } from 'react';
+
 /**
  * A profile picture, or initials when there is none.
  *
  * The image is served by `/api/avatar/[userId]/file`, which checks the viewer
  * has a live relationship with that person — so passing a stranger's id here
  * renders initials rather than leaking that the account exists.
+ *
+ * It also falls back to initials when the request fails: a 404 from a deleted
+ * file, a connection that was revoked between render and load, or storage
+ * being unreachable. A broken-image glyph is never the right answer for a
+ * face.
  */
 export function Avatar({
   name,
@@ -25,7 +34,9 @@ export function Avatar({
     .map((part) => part[0]?.toUpperCase() ?? '')
     .join('');
 
-  if (userId && avatarKey) {
+  const [broken, setBroken] = useState(false);
+
+  if (userId && avatarKey && !broken) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- a private, access-checked route, not a static asset
       <img
@@ -33,7 +44,8 @@ export function Avatar({
         alt={name}
         width={size}
         height={size}
-        className="shrink-0 rounded-full object-cover"
+        onError={() => setBroken(true)}
+        className="shrink-0 rounded-full bg-lime/15 object-cover"
         style={{ width: size, height: size }}
       />
     );

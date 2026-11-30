@@ -6,6 +6,7 @@
  * Run with: npm run test:weight
  */
 import {
+  buildWeightSummary,
   changeOver,
   currentAverage,
   milestones,
@@ -177,6 +178,48 @@ console.log('\nGoal projection');
     const atObserved = (crash[crash.length - 1].kg - 70) / (2.1 / 7);
     check('projection is not extrapolated at the unsafe pace', crashProjection.days > atObserved * 1.8, true);
   }
+}
+
+
+console.log('\nA single weigh-in is not a change of zero');
+{
+  const day = (offset: number) => new Date(Date.now() - offset * 86_400_000);
+
+  const one = buildWeightSummary([{ weightKg: 92, loggedAt: day(0) }], 10, 30);
+  check('the reading itself is kept', one.current, 92);
+  check('and there is no change to report', one.change, null);
+
+  const two = buildWeightSummary(
+    [
+      { weightKg: 94, loggedAt: day(20) },
+      { weightKg: 92, loggedAt: day(0) },
+    ],
+    10,
+    30
+  );
+  check('two readings do compare', two.change, -2);
+
+  // Everything inside the window but nothing before it: the earliest reading
+  // in the window is the comparison, which is a real one.
+  const inside = buildWeightSummary(
+    [
+      { weightKg: 93, loggedAt: day(5) },
+      { weightKg: 92.5, loggedAt: day(1) },
+    ],
+    10,
+    30
+  );
+  check('the earliest in the window is used', Number(inside.change?.toFixed(2)), -0.5);
+
+  const same = buildWeightSummary(
+    [
+      { weightKg: 92, loggedAt: day(10) },
+      { weightKg: 92, loggedAt: day(0) },
+    ],
+    10,
+    30
+  );
+  check('no movement is a real zero, not a null', same.change, 0);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

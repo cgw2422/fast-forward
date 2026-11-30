@@ -75,14 +75,14 @@ export async function notifySharedWin(
 ) {
   // A pact milestone rides on the pacts permission; an achievement on the
   // milestones one. Either way the permission is checked, not assumed.
-  const module = win.key.startsWith('achievement:') ? 'MILESTONES' : 'POP_PACT';
+  const gate = win.key.startsWith('achievement:') ? 'MILESTONES' : 'POP_PACT';
   const [owner, relationships] = await Promise.all([
     prisma.user.findUnique({ where: { id: ownerId }, select: { name: true, displayName: true } }),
     prisma.familyRelationship.findMany({
       where: {
         ownerId,
         enabled: true,
-        permissions: { some: { module, enabled: true } },
+        permissions: { some: { module: gate, enabled: true } },
       },
       select: { viewerId: true },
     }),

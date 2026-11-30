@@ -228,6 +228,7 @@ export function ProgressDashboard({
             <Group title="Daily votes">
               <TrackerAnalytics
                 title="Vote consistency"
+                href="/habits"
                 days={habits.days}
                 goal={100}
                 yMax={100}
@@ -316,7 +317,7 @@ export function ProgressDashboard({
             </section>
 
             {body.points.some((point) => point.value !== null) ? (
-              <ChartCard title={`Weight, last ${windowDays} days`}>
+              <ChartCard title={`Weight, last ${windowDays} days`} href="/weight">
                 <LineSeries
                   data={body.points}
                   category="weight"
@@ -345,6 +346,7 @@ export function ProgressDashboard({
             {enabled.calories ? (
               <TrackerAnalytics
                 title="Calories"
+                href="/food"
                 days={nutrition.calories}
                 goal={nutrition.calorieGoal}
                 unit="cal"
@@ -357,6 +359,7 @@ export function ProgressDashboard({
             {enabled.protein ? (
               <TrackerAnalytics
                 title="Protein"
+                href="/food"
                 days={nutrition.protein}
                 goal={nutrition.proteinGoal}
                 unit="g"
@@ -376,6 +379,7 @@ export function ProgressDashboard({
             <Group title="Hydration">
               <TrackerAnalytics
                 title="Water"
+                href="/hydration"
                 days={hydration.days}
                 goal={hydration.goal}
                 unit={hydration.unit}
@@ -401,6 +405,7 @@ export function ProgressDashboard({
               {enabled.steps && activity.stepGoal > 0 ? (
                 <TrackerAnalytics
                   title="Steps"
+                href="/move"
                   days={activity.steps}
                   goal={activity.stepGoal}
                   unit="steps"

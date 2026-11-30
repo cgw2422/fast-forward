@@ -31,6 +31,7 @@ export function TrackerAnalytics({
   /** Set when exceeding the goal is not an achievement, e.g. calories. */
   overIsNeutral = false,
   yMax,
+  href,
 }: {
   title: string;
   /** Ascending, oldest first, one entry per calendar day. */
@@ -44,6 +45,8 @@ export function TrackerAnalytics({
   overIsNeutral?: boolean;
   /** Hard ceiling for the axis; percentage charts pass 100. */
   yMax?: number;
+  /** Where the detail for this tracker lives, when it has a page. */
+  href?: string;
 }) {
   const [range, setRange] = useState('30');
   const [grain, setGrain] = useState<'day' | 'week' | 'month'>('day');
@@ -89,6 +92,7 @@ export function TrackerAnalytics({
   return (
     <ChartCard
       title={title}
+      href={href}
       action={
         <div className="flex gap-0.5 rounded-lg bg-midnight p-1">
           {(

@@ -1054,6 +1054,9 @@ model NotificationLog {
   body      String
   url       String?
   sentAt    DateTime @default(now())
+  /// When they opened the notification centre and saw this one. Null means
+  /// unread, which is what the count on the bell is made of.
+  readAt    DateTime?
   dedupeKey String
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1799,6 +1802,9 @@ model WeeklyRecap {
   data        Json
   seenAt      DateTime?
   notifiedAt  DateTime?
+  /// Set when they dismissed the card from the dashboard. The recap itself
+  /// is kept and stays readable from Progress.
+  dismissedAt DateTime?
 
   /// Chosen by the person for the week ahead. Nothing here changes a goal on
   /// its own — it is a note to self, not a setting.
@@ -1821,6 +1827,9 @@ model DashboardCard {
   pinned    Boolean @default(false)
   /// Collapsed cards show their headline only.
   collapsed Boolean @default(false)
+  /// Cards the person pushed into the "More" group, which opens on request
+  /// rather than taking room every day.
+  inMore    Boolean @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

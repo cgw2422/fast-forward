@@ -14,6 +14,8 @@ export type ArrangeCard = {
   visible: boolean;
   pinned: boolean;
   collapsed: boolean;
+  /** In the "More" group rather than on the first screen. */
+  inMore: boolean;
 };
 
 /**
@@ -64,6 +66,7 @@ export function ArrangeSheet({
           visible: card.visible,
           pinned: card.pinned,
           collapsed: card.collapsed,
+          inMore: card.inMore,
         })),
       }),
     });
@@ -80,15 +83,18 @@ export function ArrangeSheet({
   return (
     <Sheet open={open} onClose={onClose} title="Arrange your dashboard">
       <p className="mb-3 text-[11px] leading-relaxed text-slate">
-        Drag to reorder, pin what matters most to the top, collapse what you only glance at, and
-        hide what you do not use. Hiding a card never deletes anything you have logged.
+        Drag to reorder, pin what matters most to the top, collapse what you only glance at, move
+        the occasional ones into More, and hide what you do not use. None of this deletes anything
+        you have logged.
       </p>
 
       <ReorderList
         items={ordered.map((card) => ({
           key: card.key,
           label: card.label,
-          hint: card.pinned ? `Pinned · ${card.hint}` : card.hint,
+          hint: [card.pinned ? 'Pinned' : null, card.inMore ? 'In More' : null, card.hint]
+            .filter(Boolean)
+            .join(' · '),
         }))}
         onReorder={reorder}
         renderActions={(key) => {
@@ -97,7 +103,7 @@ export function ArrangeSheet({
           return (
             <>
               <button
-                onClick={() => patch(key, { pinned: !card.pinned })}
+                onClick={() => patch(key, { pinned: !card.pinned, inMore: false })}
                 aria-pressed={card.pinned}
                 aria-label={card.pinned ? `Unpin ${card.label}` : `Pin ${card.label}`}
                 className={`rounded-md p-1 transition ${card.pinned ? 'text-lime' : 'text-slate hover:text-cream'}`}
@@ -111,6 +117,16 @@ export function ArrangeSheet({
                 className={`rounded-md p-1 transition ${card.collapsed ? 'text-lime' : 'text-slate hover:text-cream'}`}
               >
                 <Icon name="chevronDown" size={14} className={card.collapsed ? '-rotate-90' : ''} />
+              </button>
+              <button
+                onClick={() => patch(key, { inMore: !card.inMore, pinned: false })}
+                aria-pressed={card.inMore}
+                aria-label={
+                  card.inMore ? `Move ${card.label} to the top level` : `Move ${card.label} to More`
+                }
+                className={`rounded-md p-1 transition ${card.inMore ? 'text-lime' : 'text-slate hover:text-cream'}`}
+              >
+                <Icon name="chevronRight" size={14} />
               </button>
               <button
                 onClick={() => patch(key, { visible: !card.visible })}

@@ -1,5 +1,6 @@
 import 'server-only';
 import { prisma } from './prisma';
+import { buildWeightSummary } from './weight-math';
 import { dayRange, todayKey, weekdayIndex } from './dates';
 import { streakDays } from './poppact';
 import { getLoadComparison, getPackStats } from './ruck';
@@ -137,35 +138,3 @@ export async function getTodaySnapshot(ctx: AppContext, now = new Date()) {
   };
 }
 
-/**
- * Trend uses an exponentially-weighted average so a salty dinner doesn't look
- * like a setback — the number the user should actually watch.
- */
-export function buildWeightSummary(
-  entries: { weightKg: number; loggedAt: Date }[],
-  trendDays: number,
-  compareDays: number
-) {
-  if (entries.length === 0) {
-    return { current: null, trend: null, change: null, compareDays, latestAt: null };
-  }
-
-  const ascending = [...entries].sort((a, b) => a.loggedAt.getTime() - b.loggedAt.getTime());
-  const alpha = 2 / (Math.max(1, trendDays) + 1);
-  let trend = ascending[0].weightKg;
-  for (const entry of ascending) {
-    trend = alpha * entry.weightKg + (1 - alpha) * trend;
-  }
-
-  const latest = ascending[ascending.length - 1];
-  const cutoff = new Date(latest.loggedAt.getTime() - compareDays * 86_400_000);
-  const past = ascending.filter((e) => e.loggedAt.getTime() <= cutoff.getTime()).pop() ?? ascending[0];
-
-  return {
-    current: latest.weightKg,
-    trend,
-    change: latest.weightKg - past.weightKg,
-    compareDays,
-    latestAt: latest.loggedAt,
-  };
-}

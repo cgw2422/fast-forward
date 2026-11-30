@@ -52,7 +52,7 @@ type Snapshot = {
     glucose: number | null;
     ketones: number | null;
   };
-  recap: { weekLabel: string; href: string } | null;
+  recap: { weekLabel: string; href: string; weekStart: string } | null;
   /** The people this account supports. Empty for most accounts. */
   supporting: {
     id: string;
@@ -85,7 +85,13 @@ type Modules = {
 /** Fourteen days per tracker, oldest first, nulls where nothing was logged. */
 export type Trends = Partial<Record<'calories' | 'water' | 'walk' | 'weight' | 'steps' | 'votes', (number | null)[]>>;
 
-export type CardState = { key: string; pinned: boolean; collapsed: boolean };
+export type CardState = {
+  key: string;
+  pinned: boolean;
+  collapsed: boolean;
+  /** Lives in the "More" group rather than on the first screen. */
+  inMore: boolean;
+};
 
 export type WaterPresetChip = { id: string; label: string; volumeMl: number };
 
@@ -136,15 +142,17 @@ function Tile({
     </div>
   );
 
+  // The body grows and the footer sits at the bottom, so two tiles sharing a
+  // row line their quick actions up instead of floating at different heights.
   return (
-    <section className={`ff-card flex flex-col !gap-0 !p-2.5 ${span} ${className}`}>
+    <section className={`ff-card flex h-full flex-col !gap-0 !p-2.5 ${span} ${className}`}>
       {href ? (
-        <Link href={href} className="ff-pressable block">
+        <Link href={href} className="ff-pressable block flex-1">
           {head}
           {!collapsed ? <div className="mt-1.5">{children}</div> : null}
         </Link>
       ) : (
-        <div>
+        <div className="flex-1">
           {head}
           {!collapsed ? <div className="mt-1.5">{children}</div> : null}
         </div>
@@ -217,7 +225,15 @@ function RingRow({
         over={over}
       />
       <div className="min-w-0 flex-1">
-        {trend ? <Sparkline values={trend} category={category} width={76} height={18} /> : null}
+        {trend ? (
+          trend.some((value) => value !== null) ? (
+            // Wider and taller than it was: a 76×18 line was too small to
+            // read a shape from.
+            <Sparkline values={trend} category={category} width={104} height={26} />
+          ) : (
+            <p className="text-[10px] leading-snug text-slate">No history yet</p>
+          )
+        ) : null}
         {caption ? <p className="mt-0.5 text-[10px] leading-snug text-slate">{caption}</p> : null}
       </div>
     </div>
@@ -242,7 +258,6 @@ export function TodayCards({
   layout,
   waterPresets,
   trends,
-  onArrange,
   onToggleCollapse,
 }: {
   snapshot: Snapshot;
@@ -252,7 +267,6 @@ export function TodayCards({
   layout: CardState[];
   waterPresets: WaterPresetChip[];
   trends: Trends;
-  onArrange: () => void;
   onToggleCollapse: (key: string) => void;
 }) {
   const router = useRouter();
@@ -260,6 +274,9 @@ export function TodayCards({
   const [busy, setBusy] = useState<string | null>(null);
   const [justLogged, setJustLogged] = useState<string | null>(null);
   const [hideDone, setHideDone] = useState(false);
+  // The "More" group starts closed: it exists to get these off the first
+  // screen, not to hide them.
+  const [moreOpen, setMoreOpen] = useState(false);
 
   async function quick(key: string, url: string, body: unknown, success: string) {
     setBusy(key);
@@ -320,197 +337,49 @@ export function TodayCards({
 
   /* ----------------------------------------------------------- the recap */
   cards.recap = snapshot.recap ? (
-    <Link
-      href={snapshot.recap.href}
-      className="ff-card ff-pressable col-span-2 flex items-center gap-2.5 border-lime/30 bg-lime/[0.06] !p-3 lg:col-span-3"
-    >
-      <IconBadge name="sparkle" color="rgb(var(--c-lime))" size={30} />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[13px] font-extrabold text-cream">Your weekly recap is ready</span>
-        <span className="block truncate text-[11px] text-slate">{snapshot.recap.weekLabel}</span>
-      </span>
-      <Icon name="chevronRight" size={16} className="text-lime" />
-    </Link>
-  ) : null;
-
-  /* ------------------------------------------------- people I support */
-  // Deliberately one compact row per person: a dual-role account should not
-  // have to scroll through a second dashboard to cheer someone on.
-  cards.supporting =
-    snapshot.supporting.length > 0 ? (
-      <section className="ff-card col-span-2 !p-3 lg:col-span-3">
-        <div className="mb-1.5 flex items-center gap-2">
-          <IconBadge name="cheer" color="rgb(var(--c-lime))" size={22} />
-          <span className="ff-label flex-1 text-lime">People I support</span>
-          <Link href="/community" className="text-[11px] font-bold text-lime">
-            View all
-          </Link>
-        </div>
-        <ul className="divide-y divide-hairline/[0.06]">
-          {snapshot.supporting.slice(0, 3).map((person) => (
-            <li key={person.id} className="flex items-center gap-2 py-1.5">
-              {person.goblinStyle ? (
-                <Goblin size={26} mood="smug" style={person.goblinStyle as GoblinStyle} />
-              ) : (
-                <Avatar name={person.name} userId={person.id} size={26} />
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12px] font-bold text-cream">
-                  {person.name}
-                  {person.streak !== null ? (
-                    <span className="ml-1.5 font-semibold text-slate">
-                      {person.streak} {person.unitOfTime}
-                      {person.streak === 1 ? '' : 's'}
-                    </span>
-                  ) : null}
-                </span>
-                {person.latest ? (
-                  <span className="block truncate text-[10px] text-slate">{person.latest}</span>
-                ) : null}
-              </span>
-              <button
-                disabled={busy === `cheer-${person.id}`}
-                onClick={() =>
-                  quick(
-                    `cheer-${person.id}`,
-                    '/api/family/messages',
-                    {
-                      ownerId: person.id,
-                      kind: 'ENCOURAGEMENT',
-                      body: ENCOURAGEMENT_PRESETS[0],
-                    },
-                    `Sent to ${person.name}`
-                  )
-                }
-                className="shrink-0 rounded-lg border border-lime/40 bg-lime/10 px-2.5 py-1.5 text-[11px] font-bold text-lime transition active:scale-[0.97] disabled:opacity-50"
-              >
-                Cheer
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-    ) : null;
-
-  /* ---------------------------------------------------------- the cheers */
-  cards.messages = (
-    <>
-      {snapshot.pinnedMessage ? (
-        <Link
-          href="/family-messages"
-          className="ff-card ff-pressable col-span-2 block border-lime/25 bg-lime/[0.04] !p-3 lg:col-span-3"
-        >
-          <div className="mb-1 flex items-center gap-1.5">
-            <Icon name="pin" size={12} className="text-lime" />
-            <span className="ff-label text-lime">From {snapshot.pinnedMessage.sender}</span>
-          </div>
-          <p className="text-[13px] font-semibold leading-relaxed text-cream">
-            &ldquo;{snapshot.pinnedMessage.body}&rdquo;
-          </p>
-        </Link>
-      ) : null}
-
-      {snapshot.cheers.length > 0 || snapshot.unreadMessages > 0 ? (
-        <Link
-          href={snapshot.unreadMessages > 0 ? '/family-messages' : '/community'}
-          className="ff-card ff-pressable col-span-2 flex items-center gap-2.5 !p-2.5 lg:col-span-3"
-        >
-          <IconBadge name="cheer" color="rgb(var(--c-coral))" size={24} />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[12px] font-bold text-cream">
-              {snapshot.unreadMessages > 0
-                ? `${snapshot.unreadMessages} new cheer${snapshot.unreadMessages === 1 ? '' : 's'}`
-                : `${snapshot.cheers.length} cheer${snapshot.cheers.length === 1 ? '' : 's'} this week`}
-            </span>
-            {snapshot.cheers[0] ? (
-              <span className="block truncate text-[10px] text-slate">
-                {snapshot.cheers[0].who} {snapshot.cheers[0].what}
-              </span>
-            ) : null}
+    <section className="ff-card col-span-2 flex items-center gap-2.5 border-lime/30 bg-lime/[0.06] !p-3 lg:col-span-3">
+      <Link href={snapshot.recap.href} className="ff-pressable flex min-w-0 flex-1 items-center gap-2.5">
+        <IconBadge name="sparkle" color="rgb(var(--c-lime))" size={30} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13px] font-extrabold text-cream">
+            Your weekly recap is ready
           </span>
-          {snapshot.unreadMessages > 0 ? (
-            <span className="h-2 w-2 shrink-0 rounded-full bg-lime" />
-          ) : null}
-          <Icon name="chevronRight" size={14} className="text-slate" />
-        </Link>
-      ) : null}
-    </>
-  );
-
-  /* ------------------------------------------------------------- challenge */
-  cards.challenge = snapshot.challenge ? (
-    <Tile
-      href="/challenges"
-      label={snapshot.challenge.name}
-      icon="target"
-      accent="rgb(var(--c-lime))"
-      wide
-      collapsed={isCollapsed('challenge')}
-      pinned={isPinned('challenge')}
-      headline={`Day ${snapshot.challenge.day}`}
-    >
-      <div className="flex items-end justify-between gap-3">
-        <Figure value={`Day ${snapshot.challenge.day}`} suffix={`of ${snapshot.challenge.totalDays}`} />
-        <span className="text-[10px] font-bold text-slate">
-          {snapshot.challenge.daysRemaining === 0 ? 'Last day' : `${snapshot.challenge.daysRemaining} to go`}
+          <span className="block truncate text-[11px] text-slate">{snapshot.recap.weekLabel}</span>
         </span>
-      </div>
-      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-hairline/[0.1]">
-        <div
-          className="h-full rounded-full bg-lime transition-[width] duration-700"
-          style={{ width: `${(snapshot.challenge.day / snapshot.challenge.totalDays) * 100}%` }}
-        />
-      </div>
-    </Tile>
+        <Icon name="chevronRight" size={16} className="text-lime" />
+      </Link>
+      {/* Dismissing hides the card, not the recap: every week stays in
+          Progress, which is where old ones live anyway. */}
+      <button
+        onClick={() =>
+          quick(
+            'recap',
+            '/api/recap',
+            { action: 'dismiss', weekStart: snapshot.recap?.weekStart },
+            'Tucked away in Progress'
+          )
+        }
+        disabled={busy === 'recap'}
+        aria-label="Dismiss this recap card"
+        className="shrink-0 rounded-lg p-1.5 text-slate transition hover:text-cream disabled:opacity-50"
+      >
+        <Icon name="close" size={14} />
+      </button>
+    </section>
   ) : null;
 
-  /* ------------------------------------------------------------------ pact */
-  cards.popPact = modules.popPact ? (
-    snapshot.pact ? (
-      <section
-        className={`ff-card col-span-2 !p-2.5 lg:col-span-3 ${pulse('pact')}`}
-      >
-        <div className="mb-1.5 flex items-center gap-2">
-          <IconBadge name="pact" color="rgb(var(--c-coral))" size={22} />
-          <span className="ff-label flex-1 text-coral">My pact</span>
-          {isPinned('popPact') ? <Icon name="pin" size={11} className="text-slate" /> : null}
-          <button
-            onClick={() => onToggleCollapse('popPact')}
-            aria-label={isCollapsed('popPact') ? 'Expand' : 'Collapse'}
-            aria-expanded={!isCollapsed('popPact')}
-            className="p-0.5 text-slate transition hover:text-cream"
-          >
-            <Icon name="chevronDown" size={14} className={isCollapsed('popPact') ? '-rotate-90' : ''} />
-          </button>
-        </div>
-        <GoblinCard
-          pact={snapshot.pact}
-          collapsed={isCollapsed('popPact')}
-          busy={busy === 'pact'}
-          onRecord={(amount) =>
-            quick(
-              'pact',
-              '/api/pacts',
-              amount === null
-                ? { action: 'record_day', id: snapshot.pact?.id, itemsConsumed: 0 }
-                : { action: 'add_entry', id: snapshot.pact?.id, amount },
-              amount === null ? 'Day recorded. ⏩' : 'Logged. ⏩'
-            )
-          }
-        />
-      </section>
-    ) : (
-      <Tile href="/pacts/new" label="My pacts" icon="pact" accent="rgb(var(--c-coral))">
-        <Figure value="Pick a goblin" />
-        <p className="mt-0.5 text-[10px] text-slate">Anything you can measure — your call.</p>
-      </Tile>
-    )
-  ) : null;
+  // People I support, the cheers card, the challenge counter and the pact
+  // card all used to live here. The switcher, the notification centre and
+  // the hero carry them now, each in one place rather than two.
 
   /* ----------------------------------------------------------------- votes */
   const doneHabits = snapshot.habits.filter((h) => h.status === 'DONE' || h.status === 'TINY');
   const openHabits = snapshot.habits.filter((h) => h.status !== 'DONE' && h.status !== 'TINY');
   const shownHabits = hideDone ? openHabits : snapshot.habits;
+
+  // Collapsed, the votes card becomes the three things left to do — enough
+  // to act on without the whole list taking the screen.
+  const nextThree = openHabits.slice(0, 3);
 
   cards.habits =
     modules.habits && snapshot.habits.length > 0 ? (
@@ -522,6 +391,18 @@ export function TodayCards({
             {snapshot.votesCast}/{snapshot.votesTotal}
           </span>
           {isPinned('habits') ? <Icon name="pin" size={11} className="text-slate" /> : null}
+          <button
+            onClick={() => onToggleCollapse('habits')}
+            aria-label={isCollapsed('habits') ? 'Expand votes' : 'Collapse votes'}
+            aria-expanded={!isCollapsed('habits')}
+            className="p-0.5 text-slate transition hover:text-cream"
+          >
+            <Icon
+              name="chevronDown"
+              size={14}
+              className={isCollapsed('habits') ? '-rotate-90' : ''}
+            />
+          </button>
         </div>
 
         <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-hairline/[0.1]">
@@ -533,6 +414,37 @@ export function TodayCards({
           />
         </div>
 
+        {isCollapsed('habits') ? (
+          nextThree.length === 0 ? (
+            <p className="text-[12px] font-semibold text-mint">
+              Every vote cast today. That is the whole list.
+            </p>
+          ) : (
+            <ul className="grid gap-0.5">
+              {nextThree.map((habit) => (
+                <li key={habit.id}>
+                  <button
+                    onClick={() => toggleHabit(habit.id, habit.status)}
+                    disabled={busy === habit.id}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 text-left transition active:scale-[0.99] disabled:opacity-60"
+                  >
+                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 border-hairline/30 text-transparent">
+                      <Icon name="check" size={11} strokeWidth={3.2} />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-cream">
+                      {habit.name}
+                    </span>
+                  </button>
+                </li>
+              ))}
+              {openHabits.length > nextThree.length ? (
+                <li className="px-1 pt-0.5 text-[11px] text-slate">
+                  and {openHabits.length - nextThree.length} more
+                </li>
+              ) : null}
+            </ul>
+          )
+        ) : (
         <ul className="grid gap-0.5 sm:grid-cols-2">
           {shownHabits.map((habit) => {
             const done = habit.status === 'DONE' || habit.status === 'TINY';
@@ -571,8 +483,9 @@ export function TodayCards({
             );
           })}
         </ul>
+        )}
 
-        {doneHabits.length > 0 ? (
+        {doneHabits.length > 0 && !isCollapsed('habits') ? (
           <button
             onClick={() => setHideDone((on) => !on)}
             aria-expanded={!hideDone}
@@ -766,18 +679,22 @@ export function TodayCards({
               suffix={weightLabel(prefs.weightUnit)}
             />
             <p className="mt-0.5 text-[10px] text-slate">
-              {snapshot.weight.change !== null ? (
-                <span className={snapshot.weight.change <= 0 ? 'text-mint' : undefined}>
-                  {snapshot.weight.change > 0 ? '+' : '−'}
-                  {Math.abs(kgToDisplay(snapshot.weight.change, prefs.weightUnit)).toFixed(1)} /{' '}
-                  {snapshot.weight.compareDays}d
-                </span>
-              ) : (
-                'Building a trend'
-              )}
+              {(() => {
+                if (snapshot.weight.change === null) return 'Building a trend';
+                const shown = kgToDisplay(snapshot.weight.change, prefs.weightUnit);
+                // Anything under a tenth reads as no change rather than as
+                // "−0.0", which is not a direction.
+                if (Math.abs(shown) < 0.05) return `No change / ${snapshot.weight.compareDays}d`;
+                return (
+                  <span className={shown < 0 ? 'text-mint' : undefined}>
+                    {shown > 0 ? '+' : '−'}
+                    {Math.abs(shown).toFixed(1)} / {snapshot.weight.compareDays}d
+                  </span>
+                );
+              })()}
             </p>
           </div>
-          <Sparkline values={trends.weight ?? []} category="weight" width={62} height={20} />
+          <Sparkline values={trends.weight ?? []} category="weight" width={88} height={26} />
         </div>
       ) : (
         <>
@@ -960,47 +877,79 @@ export function TodayCards({
   // number of tiles would leave a hole beside its last card, so that card is
   // widened to fill the row. Done per run, not across the whole list, because
   // a full-width card in the middle starts the pairing again.
-  const rendered = layout.map((card) => ({ key: card.key, node: cards[card.key] ?? null }));
+  const rendered = layout.map((card) => ({
+    key: card.key,
+    node: cards[card.key] ?? null,
+    inMore: card.inMore && !card.pinned,
+  }));
   const present = rendered.filter((entry) => entry.node !== null);
+  const everyday = present.filter((entry) => !entry.inMore);
+  const more = present.filter((entry) => entry.inMore);
 
-  const widen = new Set<string>();
-  let run: string[] = [];
-  const closeRun = () => {
-    if (run.length % 2 === 1) widen.add(run[run.length - 1]);
-    run = [];
+  // Half-width tiles pair up between the full-width ones. A run with an odd
+  // number of tiles would leave a hole beside its last card, so that card is
+  // widened to fill the row. Done per run, not across the whole list, because
+  // a full-width card in the middle starts the pairing again.
+  const widenIn = (entries: typeof present) => {
+    const widen = new Set<string>();
+    let run: string[] = [];
+    const closeRun = () => {
+      if (run.length % 2 === 1) widen.add(run[run.length - 1]!);
+      run = [];
+    };
+    for (const entry of entries) {
+      if (WIDE_KEYS.has(entry.key)) closeRun();
+      else run.push(entry.key);
+    }
+    closeRun();
+    return widen;
   };
-  for (const entry of present) {
-    if (WIDE_KEYS.has(entry.key)) closeRun();
-    else run.push(entry.key);
-  }
-  closeRun();
 
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
-        {present.map((entry) => (
+  // `auto-rows-fr` plus a full-height card makes two tiles in a row the same
+  // height whatever is inside them, which is what stops the grid looking
+  // like a pile of unrelated widgets.
+  const grid = (entries: typeof present) => {
+    const widen = widenIn(entries);
+    return (
+      <div className="grid auto-rows-fr grid-cols-2 gap-2 lg:grid-cols-3">
+        {entries.map((entry) => (
           <div
             key={entry.key}
-            className={
+            className={`[&>*]:h-full ${
               WIDE_KEYS.has(entry.key)
                 ? 'col-span-2 lg:col-span-3'
                 : widen.has(entry.key)
                   ? 'col-span-2 lg:col-span-1'
                   : ''
-            }
+            }`}
           >
             {entry.node}
           </div>
         ))}
       </div>
+    );
+  };
 
-      <button
-        onClick={onArrange}
-        className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-hairline/[0.1] py-2.5 text-[11px] font-bold text-slate transition hover:text-cream"
-      >
-        <Icon name="drag" size={13} />
-        Arrange your dashboard
-      </button>
+  return (
+    <>
+      {grid(everyday)}
+
+      {more.length > 0 ? (
+        <section className="mt-2">
+          <button
+            onClick={() => setMoreOpen((open) => !open)}
+            aria-expanded={moreOpen}
+            className="flex w-full items-center gap-2 rounded-xl border border-hairline/[0.1] px-3 py-2.5 text-[12px] font-bold text-slate transition hover:text-cream"
+          >
+            <Icon name="chevronDown" size={14} className={moreOpen ? '' : '-rotate-90'} />
+            <span className="flex-1 text-left">
+              {moreOpen ? 'Hide' : 'Show'} {more.length} more tracker
+              {more.length === 1 ? '' : 's'}
+            </span>
+          </button>
+          {moreOpen ? <div className="mt-2">{grid(more)}</div> : null}
+        </section>
+      ) : null}
     </>
   );
 }

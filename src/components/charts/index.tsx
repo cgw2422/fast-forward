@@ -1,5 +1,8 @@
 'use client';
 
+import Link from 'next/link';
+import { Icon } from '@/components/ui/Icon';
+
 import type { ReactNode } from 'react';
 import {
   Area,
@@ -26,6 +29,7 @@ export function ChartCard({
   value,
   hint,
   action,
+  href,
   children,
   className = '',
 }: {
@@ -33,19 +37,34 @@ export function ChartCard({
   value?: ReactNode;
   hint?: ReactNode;
   action?: ReactNode;
+  /** Where the detail for this chart lives. The heading becomes the link. */
+  href?: string;
   children: ReactNode;
   className?: string;
 }) {
+  const heading = (
+    <div className="min-w-0">
+      <h3 className="ff-label flex items-center gap-1">
+        {title}
+        {href ? <Icon name="chevronRight" size={12} className="text-slate" /> : null}
+      </h3>
+      {value !== undefined ? (
+        <div className="mt-0.5 text-2xl font-extrabold tabular-nums text-cream">{value}</div>
+      ) : null}
+      {hint ? <p className="mt-0.5 text-[11px] leading-snug text-slate">{hint}</p> : null}
+    </div>
+  );
+
   return (
     <section className={`ff-card ${className}`}>
       <header className="mb-3 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="ff-label">{title}</h3>
-          {value !== undefined ? (
-            <div className="mt-0.5 text-2xl font-extrabold tabular-nums text-cream">{value}</div>
-          ) : null}
-          {hint ? <p className="mt-0.5 text-[11px] leading-snug text-slate">{hint}</p> : null}
-        </div>
+        {href ? (
+          <Link href={href} className="ff-pressable min-w-0 flex-1">
+            {heading}
+          </Link>
+        ) : (
+          heading
+        )}
         {action}
       </header>
       {children}
@@ -500,30 +519,63 @@ export function Sparkline({
   className?: string;
 }) {
   const real = values.filter((value): value is number => value !== null);
-  if (real.length < 2) return null;
+  if (real.length === 0) return null;
+
+  // A single entry is a point, not a line. Drawing a line through one
+  // reading, or hiding it entirely, both say something untrue about it.
+  if (real.length === 1) {
+    const only = values.findIndex((value) => value !== null);
+    const x = values.length > 1 ? (only / (values.length - 1)) * width : width / 2;
+    return (
+      <svg
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        className={`overflow-visible ${className}`}
+        aria-hidden
+      >
+        <circle cx={x} cy={height / 2} r={2.5} fill={CATEGORY[category]} />
+      </svg>
+    );
+  }
 
   const min = Math.min(...real);
   const max = Math.max(...real);
+  const flat = max === min;
   const span = max - min || 1;
   const step = values.length > 1 ? width / (values.length - 1) : width;
   const pad = 1.5;
   const usable = height - pad * 2;
+  // Every value the same draws down the middle rather than along the floor,
+  // which would read as "lowest possible" instead of "unchanged".
+  const yFor = (value: number) =>
+    flat ? height / 2 : pad + usable - ((value - min) / span) * usable;
 
   // One path per unbroken run, so a gap stays a gap.
   const runs: string[] = [];
+  const dots: { x: number; y: number }[] = [];
   let current: string[] = [];
+  let currentPoints: { x: number; y: number }[] = [];
+  const closeRun = () => {
+    if (current.length > 1) runs.push(current.join(' '));
+    // A reading alone between two gaps still happened: draw it as a dot
+    // rather than letting it vanish.
+    else if (currentPoints.length === 1) dots.push(currentPoints[0]!);
+    current = [];
+    currentPoints = [];
+  };
   values.forEach((value, index) => {
     if (value === null) {
-      if (current.length > 1) runs.push(current.join(' '));
-      current = [];
+      closeRun();
       return;
     }
     const x = index * step;
-    const y = pad + usable - ((value - min) / span) * usable;
+    const y = yFor(value);
     current.push(`${current.length === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`);
+    currentPoints.push({ x, y });
   });
-  if (current.length > 1) runs.push(current.join(' '));
-  if (runs.length === 0) return null;
+  closeRun();
+  if (runs.length === 0 && dots.length === 0) return null;
 
   let lastIndex = -1;
   for (let i = values.length - 1; i >= 0; i -= 1) {
@@ -554,12 +606,17 @@ export function Sparkline({
           opacity={0.85}
         />
       ))}
-      <circle
-        cx={lastIndex * step}
-        cy={pad + usable - ((lastValue - min) / span) * usable}
-        r={2}
-        fill={CATEGORY[category]}
-      />
+      {dots.map((dot) => (
+        <circle
+          key={`${dot.x}-${dot.y}`}
+          cx={dot.x}
+          cy={dot.y}
+          r={1.8}
+          fill={CATEGORY[category]}
+          opacity={0.85}
+        />
+      ))}
+      <circle cx={lastIndex * step} cy={yFor(lastValue)} r={2} fill={CATEGORY[category]} />
     </svg>
   );
 }
