@@ -26,6 +26,8 @@ type Settings = {
   fastMilestonesEnabled: boolean;
   habitStackEnabled: boolean;
   familyMessagesEnabled: boolean;
+  connectionRequestsEnabled: boolean;
+  sharedWinsEnabled: boolean;
   sharedUpdatesEnabled: boolean;
   foodLogEnabled: boolean;
   foodLogTime: string;
@@ -310,12 +312,24 @@ export function NotificationSettings({
             />
           </SettingsGroup>
 
-          <SettingsGroup title="Family">
+          <SettingsGroup title="Your people">
             <Toggle
-              label="Family messages"
+              label="Encouragement and messages"
               hint="Sent as soon as they arrive, including during quiet hours."
               checked={settings.familyMessagesEnabled}
               onChange={(v) => patch({ familyMessagesEnabled: v })}
+            />
+            <Toggle
+              label="Follow requests and invitations"
+              hint="Somebody asking to connect, and the answer when you asked."
+              checked={settings.connectionRequestsEnabled}
+              onChange={(v) => patch({ connectionRequestsEnabled: v })}
+            />
+            <Toggle
+              label="Milestones they share"
+              hint="A win from somebody you follow, where they share their pacts."
+              checked={settings.sharedWinsEnabled}
+              onChange={(v) => patch({ sharedWinsEnabled: v })}
             />
             <Toggle
               label="Shared updates"

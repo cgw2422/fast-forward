@@ -247,8 +247,17 @@ async function main() {
 
     // Nor can they see weight anywhere it used to appear.
     const dashboard = await call('/people', { jar: adult });
-    check('the supporter dashboard loads', dashboard.status, 200);
-    check('and mentions no weight figure', /lbs? down|kg down|weight lost/i.test(dashboard.body), false);
+    check('/people sends a supporter to the person they follow', dashboard.status, 307);
+    const ownerIdForDash = JSON.parse(
+      (await call('/api/family/whoami', { jar: owner })).body || '{}'
+    ).id as string;
+    const personPage = await call(`/people/${ownerIdForDash}`, { jar: adult });
+    check('the supporter dashboard loads', personPage.status, 200);
+    check(
+      'and mentions no weight figure',
+      /lbs? down|kg down|weight lost/i.test(personPage.body),
+      false
+    );
   }
 
   console.log('\nViewers cannot change photos');
@@ -632,12 +641,152 @@ async function main() {
   console.log('\nViewers are kept out of owner screens');
   check('viewer hitting /today is redirected', (await call('/today', { jar: kid })).status, 307);
   check('viewer hitting /settings/family is redirected', (await call('/settings/family', { jar: kid })).status, 307);
-  check('viewer can load their own dashboard', (await call('/people', { jar: kid })).status, 200);
+  check('viewer is sent to the person they follow', (await call('/people', { jar: kid })).status, 307);
   check('viewer can load the community feed', (await call('/community', { jar: kid })).status, 200);
   check('viewer hitting /log is redirected', (await call('/log', { jar: kid })).status, 307);
   check('viewer hitting /progress is redirected', (await call('/progress', { jar: kid })).status, 307);
   check('viewer hitting /food is redirected', (await call('/food', { jar: kid })).status, 307);
   check('viewer hitting /reports is redirected', (await call('/reports', { jar: kid })).status, 307);
+
+  console.log('\nFinding people, and what a search may reveal');
+  {
+    // The reset section above sent this account back to setup, and every app
+    // page redirects there until it is finished.
+    await finishSetup(outsider);
+    const me = JSON.parse((await call('/api/family/whoami', { jar: owner })).body || '{}');
+    const search = async (term: string, jar: Jar) =>
+      JSON.parse((await call(`/api/connections?q=${encodeURIComponent(term)}`, { jar })).body || '{}');
+
+    check(
+      'a signed-out search is refused',
+      (await call('/api/connections?q=owner')).status,
+      401
+    );
+    const one = await search('o', outsider);
+    check('one character finds nobody', one.people?.length, 0);
+
+    const byName = await search('Owner', outsider);
+    check('a name finds somebody', byName.people?.length >= 1, true);
+    check(
+      'and no email comes back with them',
+      JSON.stringify(byName.people ?? []).includes('@'),
+      false
+    );
+    check(
+      'a partial email finds nobody',
+      (await search('o' + stamp, outsider)).people?.length,
+      0
+    );
+    const selfOnly = await search(`o${stamp}@t.test`, owner);
+    check('and nobody finds themselves, even by their own address', selfOnly.people?.length, 0);
+    void me;
+  }
+
+  console.log('\nConnecting, and the consent in the middle of it');
+  {
+    const ownerId = JSON.parse((await call('/api/family/whoami', { jar: owner })).body || '{}').id;
+    const outsiderId = JSON.parse((await call('/api/family/whoami', { jar: outsider })).body || '{}').id;
+
+    const asked = await postJson(
+      '/api/connections',
+      { action: 'request', userId: ownerId, kind: 'FOLLOW' },
+      outsider
+    );
+    check('an outsider may ask to follow', asked.status, 200);
+    check(
+      'but asking grants nothing yet',
+      (await call(`/people/${ownerId}`, { jar: outsider })).status,
+      404
+    );
+    check(
+      'asking twice is refused',
+      (await postJson('/api/connections', { action: 'request', userId: ownerId, kind: 'FOLLOW' }, outsider))
+        .status,
+      422
+    );
+    check(
+      'and nobody can ask on somebody else behalf',
+      (await postJson('/api/connections', { action: 'request', userId: ownerId, kind: 'FOLLOW' })).status,
+      401
+    );
+
+    const requestId = JSON.parse(asked.body || '{}').requestId as string;
+    check(
+      'a stranger cannot accept it',
+      (await postJson('/api/connections', { action: 'accept', requestId }, kid)).status,
+      404
+    );
+    check(
+      'nor cancel somebody else request',
+      (await postJson('/api/connections', { action: 'cancel', requestId }, kid)).status,
+      404
+    );
+    check(
+      'the person asked can accept',
+      (await postJson('/api/connections', { action: 'accept', requestId }, owner)).status,
+      200
+    );
+    check(
+      'and now the dashboard opens',
+      (await call(`/people/${ownerId}`, { jar: outsider })).status,
+      200
+    );
+    check(
+      'the other direction still does not',
+      (await call(`/people/${outsiderId}`, { jar: owner })).status,
+      404
+    );
+
+    // Blocking ends it from either side, and cannot be undone by the blocked.
+    check(
+      'blocking is allowed',
+      (await postJson('/api/connections', { action: 'block', userId: outsiderId }, owner)).status,
+      200
+    );
+    check(
+      'and the dashboard closes again',
+      (await call(`/people/${ownerId}`, { jar: outsider })).status,
+      404
+    );
+    check(
+      'the blocked person cannot ask again',
+      (await postJson('/api/connections', { action: 'request', userId: ownerId, kind: 'FOLLOW' }, outsider))
+        .status,
+      404
+    );
+    check(
+      'nor unblock themselves',
+      (await postJson('/api/connections', { action: 'unblock', userId: ownerId }, outsider)).status,
+      200
+    );
+    check(
+      'which changes nothing, because the block is the other way',
+      (await call(`/people/${ownerId}`, { jar: outsider })).status,
+      404
+    );
+    await postJson('/api/connections', { action: 'unblock', userId: outsiderId }, owner);
+  }
+
+  console.log('\nA handle belongs to one account');
+  {
+    check(
+      'a handle can be claimed',
+      (await postJson('/api/connections', { action: 'set_username', username: `taken${stamp}` }, owner))
+        .status,
+      200
+    );
+    check(
+      'and not claimed twice',
+      (await postJson('/api/connections', { action: 'set_username', username: `taken${stamp}` }, outsider))
+        .status,
+      422
+    );
+    check(
+      'nonsense is refused',
+      (await postJson('/api/connections', { action: 'set_username', username: 'a b c' }, outsider)).status,
+      422
+    );
+  }
 
   console.log('\nStarting to participate is a decision about your own account');
   // Last, because it changes what `kid` is allowed to do.
@@ -662,7 +811,7 @@ async function main() {
 
   console.log('\nAnd afterwards they can reach their own tracking');
   check('the former supporter can now load /today', (await call('/today', { jar: kid })).status, 200);
-  check('and still supports who they supported', (await call('/people', { jar: kid })).status, 200);
+  check('and still supports who they supported', (await call('/people', { jar: kid })).status, 307);
 
   console.log(failed === 0 ? `\n${passed} HTTP authorization checks passed.\n` : `\n${failed} of ${passed + failed} FAILED.\n`);
   process.exit(failed === 0 ? 0 : 1);

@@ -29,6 +29,8 @@ const notificationSchema = z.object({
   habitStackEnabled: z.boolean().optional(),
   familyMessagesEnabled: z.boolean().optional(),
   sharedUpdatesEnabled: z.boolean().optional(),
+  connectionRequestsEnabled: z.boolean().optional(),
+  sharedWinsEnabled: z.boolean().optional(),
   foodLogEnabled: z.boolean().optional(),
   foodLogTime: hhmm.optional(),
   weighInEnabled: z.boolean().optional(),

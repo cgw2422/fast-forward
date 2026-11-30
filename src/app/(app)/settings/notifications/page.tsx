@@ -44,6 +44,8 @@ export default async function NotificationSettingsPage() {
           habitStackEnabled: pref.habitStackEnabled,
           familyMessagesEnabled: pref.familyMessagesEnabled,
           sharedUpdatesEnabled: pref.sharedUpdatesEnabled,
+          connectionRequestsEnabled: pref.connectionRequestsEnabled,
+          sharedWinsEnabled: pref.sharedWinsEnabled,
           foodLogEnabled: pref.foodLogEnabled,
           foodLogTime: pref.foodLogTime,
           weighInEnabled: pref.weighInEnabled,
