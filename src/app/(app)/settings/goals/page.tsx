@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { GoalSettings } from '@/components/settings/GoalSettings';
 import { CalorieRecalc } from '@/components/settings/CalorieRecalc';
 import { mlToDisplay, kgToDisplay, weightLabel } from '@/lib/units';
-import { suggestCalories, DEFAULT_WEEKLY_LOSS_KG, type Profile } from '@/lib/energy';
+import { suggestCalories, caveatsFor, DEFAULT_WEEKLY_LOSS_KG, type Profile } from '@/lib/energy';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,11 +29,14 @@ export default async function GoalSettingsPage() {
   };
 
   const wantsLoss = ctx.prefs.goals.includes('LOSE_WEIGHT');
+  // The same caveats onboarding applied. Without these the recalculation
+  // offer would hand a deficit to someone the wizard had rightly refused one.
   const estimate = suggestCalories(
     profile,
     wantsLoss
       ? { desiredWeeklyLossKg: ctx.prefs.weeklyWeightDeltaKg ?? DEFAULT_WEEKLY_LOSS_KG }
-      : null
+      : null,
+    caveatsFor(profile, { pregnantOrNursing: ctx.prefs.pregnantOrNursing })
   );
 
   const recalcEligible =
@@ -79,6 +82,7 @@ export default async function GoalSettingsPage() {
         weightTrendDays={ctx.prefs.weightTrendDays}
         weightComparePeriodDays={ctx.prefs.weightComparePeriodDays}
         safetyNoticeHours={ctx.prefs.safetyNoticeHours}
+        pregnantOrNursing={ctx.prefs.pregnantOrNursing}
       />
     </>
   );

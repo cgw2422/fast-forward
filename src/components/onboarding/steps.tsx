@@ -8,6 +8,7 @@ import {
   DEFAULT_WEEKLY_LOSS_KG,
   MAX_WEEKLY_LOSS_KG,
   suggestCalories,
+  caveatsFor,
   goalWeightNote,
   suggestProtein,
   suggestWaterMl,
@@ -475,9 +476,12 @@ export function StepCalories(props: StepProps) {
     activityLevel: draft.activityLevel ?? 'LIGHTLY_ACTIVE',
   };
 
-  const caveats: Caveat[] = [];
-  if (draft.isMinor) caveats.push('MINOR');
-  if (draft.isPregnantOrNursing) caveats.push('PREGNANT_OR_NURSING');
+  // Derived in one place so the same rules apply here and when the target is
+  // recalculated later: the two declared answers, plus age and BMI.
+  const caveats: Caveat[] = caveatsFor(profile, {
+    declaredMinor: draft.isMinor,
+    pregnantOrNursing: draft.isPregnantOrNursing,
+  });
 
   const wantsLoss = (draft.goals ?? []).includes('LOSE_WEIGHT');
   const estimate = suggestCalories(

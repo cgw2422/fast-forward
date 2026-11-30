@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { SettingsGroup, InputRow, SelectRow } from './Controls';
+import { SettingsGroup, InputRow, SelectRow, Toggle } from './Controls';
 import { useToast } from '@/components/ui/Toast';
 import { volumeLabel, weightLabel, displayToKg, type VolumeUnit, type WeightUnit } from '@/lib/units';
 import { goalWeightNote } from '@/lib/energy';
@@ -21,6 +21,7 @@ type Props = {
   weightTrendDays: number;
   weightComparePeriodDays: number;
   safetyNoticeHours: number;
+  pregnantOrNursing: boolean;
 };
 
 export function GoalSettings(props: Props) {
@@ -37,6 +38,7 @@ export function GoalSettings(props: Props) {
     weightComparePeriodDays: String(props.weightComparePeriodDays),
     safetyNoticeHours: String(props.safetyNoticeHours),
   });
+  const [pregnantOrNursing, setPregnantOrNursing] = useState(props.pregnantOrNursing);
   const [busy, setBusy] = useState(false);
 
   async function save() {
@@ -55,6 +57,7 @@ export function GoalSettings(props: Props) {
         weightTrendDays: Number(form.weightTrendDays) || undefined,
         weightComparePeriodDays: Number(form.weightComparePeriodDays) || undefined,
         safetyNoticeHours: Number(form.safetyNoticeHours) || undefined,
+        pregnantOrNursing,
       }),
     });
     setBusy(false);
@@ -120,6 +123,15 @@ export function GoalSettings(props: Props) {
           value={form.weightComparePeriodDays}
           options={[7, 14, 30, 60, 90].map((d) => ({ value: String(d), label: `${d} days ago` }))}
           onChange={set('weightComparePeriodDays')}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Calorie Estimates">
+        <Toggle
+          label="Pregnant or breastfeeding"
+          hint="Energy needs are different, and higher. While this is on the app will not estimate a calorie target for you — use the one your midwife or doctor gives you. Only you can see this."
+          checked={pregnantOrNursing}
+          onChange={setPregnantOrNursing}
         />
       </SettingsGroup>
 

@@ -126,6 +126,41 @@ export function caveatMessage(caveat: Caveat): string {
   }
 }
 
+/** BMI, or null when either measurement is missing or implausible. */
+export function bodyMassIndex(heightCm: number | null, weightKg: number | null): number | null {
+  if (!heightCm || !weightKg) return null;
+  if (heightCm < 100 || heightCm > 250) return null;
+  if (weightKg < 25 || weightKg > 400) return null;
+  const metres = heightCm / 100;
+  return weightKg / (metres * metres);
+}
+
+/** The BMI below which the app stops suggesting a weight-loss target. */
+export const LOW_BMI_THRESHOLD = 18.5;
+
+/**
+ * Which caveats apply to someone, worked out from their own figures rather
+ * than left to each caller to remember.
+ *
+ * `declaredMinor` and `pregnantOrNursing` are things only the person can tell
+ * us; age and BMI the app can see for itself. Deriving the age here means the
+ * rule holds on every path, including recalculating a target months later,
+ * rather than only on the screen where the question was asked.
+ */
+export function caveatsFor(
+  profile: Profile,
+  flags: { declaredMinor?: boolean; pregnantOrNursing?: boolean } = {},
+  today = new Date()
+): Caveat[] {
+  const caveats: Caveat[] = [];
+  const age = ageFrom(profile.birthYear, today);
+  if (flags.declaredMinor || (age !== null && age < 18)) caveats.push('MINOR');
+  if (flags.pregnantOrNursing) caveats.push('PREGNANT_OR_NURSING');
+  const bmi = bodyMassIndex(profile.heightCm, profile.weightKg);
+  if (bmi !== null && bmi < LOW_BMI_THRESHOLD) caveats.push('LOW_BMI');
+  return caveats;
+}
+
 export type GoalInput = {
   /** Positive means losing weight. */
   desiredWeeklyLossKg: number;
@@ -169,6 +204,13 @@ export function suggestCalories(
   if (!goal || goal.desiredWeeklyLossKg <= 0) {
     notes.push('Maintenance: roughly what you burn in a day at your current activity level.');
     return { bmr, maintenance, suggested: maintenance, impliedWeeklyKg: 0, notes, adjusted: false };
+  }
+
+  // Already below the healthy range: the app offers maintenance and says why,
+  // rather than handing someone a deficit they should not be eating to.
+  if (caveats.includes('LOW_BMI')) {
+    notes.push(caveatMessage('LOW_BMI'));
+    return { bmr, maintenance, suggested: maintenance, impliedWeeklyKg: 0, notes, adjusted: true };
   }
 
   let adjusted = false;

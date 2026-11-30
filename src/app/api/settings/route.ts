@@ -70,6 +70,7 @@ const preferenceSchema = z.object({
   weightTrendDays: z.number().int().min(1).max(60).optional(),
   weightComparePeriodDays: z.number().int().min(1).max(365).optional(),
   safetyNoticeHours: z.number().int().min(12).max(240).optional(),
+  pregnantOrNursing: z.boolean().optional(),
   /** Which nutrients to show on food cards and charts. */
   trackedNutrients: z.array(z.string().max(32)).max(40).optional(),
 });
@@ -162,6 +163,7 @@ export async function PATCH(request: Request) {
           weightTrendDays: input.weightTrendDays ?? undefined,
           weightComparePeriodDays: input.weightComparePeriodDays ?? undefined,
           safetyNoticeHours: input.safetyNoticeHours ?? undefined,
+          pregnantOrNursing: input.pregnantOrNursing ?? undefined,
           // Validated against the registry so an unknown key can never be
           // stored and later crash a chart.
           trackedNutrients:

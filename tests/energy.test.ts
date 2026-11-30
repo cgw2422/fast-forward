@@ -11,6 +11,8 @@ import {
   goalWeightNote,
   suggestProtein,
   suggestWaterMl,
+  caveatsFor,
+  bodyMassIndex,
   FLOOR_KCAL,
   MAX_WEEKLY_LOSS_KG,
   type Profile,
@@ -192,6 +194,70 @@ console.log('\nSuggested side goals');
   check('water has a ceiling', suggestWaterMl(200), 4000);
   check('water uses goal weight when it is lower', suggestWaterMl(130, 90), 3200);
   check('no weight falls back to a sane default', suggestWaterMl(null), 2500);
+}
+
+{
+  console.log('\nWho the estimate is withheld from');
+  const now = new Date('2026-06-01T00:00:00.000Z');
+  const adult: Profile = {
+    birthYear: 1990,
+    heightCm: 178,
+    weightKg: 95,
+    metabolicSex: 'MALE',
+    activityLevel: 'LIGHTLY_ACTIVE',
+  };
+
+  check('an ordinary adult has no caveats', caveatsFor(adult, {}, now), []);
+
+  // Age is derivable, so the rule holds even months after onboarding asked.
+  check(
+    'a seventeen-year-old is a minor without being asked again',
+    caveatsFor({ ...adult, birthYear: 2010 }, {}, now),
+    ['MINOR']
+  );
+  check(
+    'eighteen is not',
+    caveatsFor({ ...adult, birthYear: 2008 }, {}, now),
+    []
+  );
+  check(
+    'the declared answer is still honoured',
+    caveatsFor(adult, { declaredMinor: true }, now),
+    ['MINOR']
+  );
+  check(
+    'pregnancy has to be told to us',
+    caveatsFor(adult, { pregnantOrNursing: true }, now),
+    ['PREGNANT_OR_NURSING']
+  );
+
+  check('BMI is null without both measurements', bodyMassIndex(178, null), null);
+  check('and null when a figure is implausible', bodyMassIndex(178, 10), null);
+  check(
+    'someone underweight gets the low-BMI caveat',
+    caveatsFor({ ...adult, weightKg: 52 }, {}, now),
+    ['LOW_BMI']
+  );
+
+  const lossGoal = { desiredWeeklyLossKg: 0.45 };
+
+  // The point of the fix: a deficit is never suggested to someone already
+  // below the healthy range, however the arithmetic comes out.
+  const low = suggestCalories({ ...adult, weightKg: 52 }, lossGoal, caveatsFor({ ...adult, weightKg: 52 }, {}, now), now);
+  check('a low BMI gets maintenance, not a deficit', low.suggested, low.maintenance);
+  check('and no implied weekly loss', low.impliedWeeklyKg, 0);
+  check('and says it changed the answer', low.adjusted, true);
+
+  const minor = suggestCalories({ ...adult, birthYear: 2012 }, lossGoal, caveatsFor({ ...adult, birthYear: 2012 }, {}, now), now);
+  check('a minor gets no number at all', minor.suggested, null);
+
+  const expecting = suggestCalories(adult, lossGoal, caveatsFor(adult, { pregnantOrNursing: true }, now), now);
+  check('nor does someone pregnant or nursing', expecting.suggested, null);
+
+  // And the ordinary case still works, so the guards have not swallowed it.
+  const ordinary = suggestCalories(adult, lossGoal, caveatsFor(adult, {}, now), now);
+  check('an adult still gets a target', typeof ordinary.suggested, 'number');
+  check('below maintenance', (ordinary.suggested ?? 0) < (ordinary.maintenance ?? 0), true);
 }
 
 console.log(failed === 0 ? `\n${passed} energy checks passed.\n` : `\n${failed} of ${passed + failed} FAILED.\n`);

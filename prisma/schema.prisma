@@ -217,6 +217,11 @@ model UserPreference {
   /// re-derives a number a clinician or the person themselves chose.
   calorieGoalSource CalorieGoalSource @default(DEFAULT)
 
+  /// Told to us, not derivable. Energy needs in pregnancy and while
+  /// breastfeeding are different and higher, so the app withholds its
+  /// estimate entirely while this is true.
+  pregnantOrNursing Boolean @default(false)
+
   // Prolonged-fast safety notice threshold (hours)
   safetyNoticeHours Int @default(48)
 

@@ -1522,3 +1522,204 @@ One deliberate limit: push notifications are only delivered where the person
 has turned reminders on and the server has VAPID keys. Everything a
 notification would announce is also in the invitation centre or on the
 dashboard, so a missed push never loses anything.
+
+---
+
+# Part seven — polishing the dashboard
+
+## 54. The complaint, and what it was
+
+> "The application is looking much better. I want to focus on polishing the
+> existing dashboard rather than adding more unnecessary features."
+
+Every feature had arrived as its own card. The page was a stack of widgets
+that each worked and that together read as a list of unrelated things. This
+part adds almost nothing; it moves what was already there into a shape, and
+makes the numbers on it agree with each other.
+
+## 55. One header, one hero
+
+The greeting used to sit under a band of empty space, with the profile
+switcher, the arrange control and the cheers all competing below it.
+
+- `TodayHeader` is now a single row: greeting and date on the left, then the
+  notification bell with its unread count, the arrange button, and the
+  avatar, which links to the profile. `pb-2 pt-3` instead of the old spacer.
+- Profile pictures that fail to load no longer render as a broken image.
+  `Avatar` is a client component that catches `onError` and falls back to
+  initials, so a dead URL reads as a normal avatar rather than a fault.
+- The switcher stays where it was, directly under the header, because it is
+  how someone moves between their own dashboard and the people they support.
+- `DayHero` is one card holding what used to be four: the completion ring,
+  the seven-day strip, the challenge chip and progress bar, and the pact band
+  with the Goblin, the streak and its quick-add buttons. The pact and the
+  Goblin are the first colourful thing on the page.
+
+## 56. The notification centre
+
+Cheers, messages, comments, pending connection requests and the finished
+weekly recap used to appear as cards on the dashboard, each pushing the
+trackers further down.
+
+- `/notifications` lists all of them in one place, newest first, each with an
+  icon, the sender's avatar where there is one, an unread dot and a link to
+  wherever the thing actually lives.
+- The bell's count comes from `unreadCount`, which counts the things
+  themselves — unread messages, pending requests, unread log rows, an unseen
+  recap — rather than keeping a separate tally that could drift. A test
+  asserts the badge equals the number of unread items the list returns.
+- `NotificationLog.readAt` was backfilled to `sentAt` on migration, so nobody
+  opened the new centre to a hundred historical unread badges.
+
+## 57. Density
+
+- The card order is now recap, votes, calories, water, walking, weight,
+  fasting, check-in — the things touched daily first.
+- Vitals, rucking, electrolytes, photos and quick links default into a
+  collapsible **More** group. A person's own choice wins over the default:
+  `getDashboardLayout` reads `row.inMore` when a preference row exists and
+  only falls back to `card.secondary`.
+- `auto-rows-fr` came out of the grid. It had been making *every* row as tall
+  as the tallest one in the whole grid, so a one-line check-in card inherited
+  the height of the food tile and the page filled with empty space. Grid
+  items stretch by default, so adjacent cards in the same row still match.
+- A tile with nothing in it used to say "No history yet" and "Nothing logged
+  yet" one under the other. `RingRow` now shows one line, preferring the more
+  specific of the two.
+- Padding came down to `!p-2.5` on tiles and `!p-3` on the votes card.
+
+## 58. Today's votes
+
+Moved above the daily trackers, and collapsible. Collapsed, it becomes the
+next three things still outstanding plus "and N more" — enough to act on
+without the whole list taking the screen.
+
+## 59. Four states, not two
+
+> "Clearly distinguish pending daily goals, confirmed completion, missed
+> goals and missing data."
+
+A vote row had two looks: filled tick, or empty box. That made "I have not
+got to this yet" indistinguishable from "I decided against it today".
+
+| State | Box | Label |
+|---|---|---|
+| Done | filled mint tick | `auto` when it was ticked by logging the activity |
+| Tiny Win | hollow electric dot | `tiny` |
+| Skipped | dashed border, name struck through | `skipped` |
+| Not yet | empty box | — |
+
+Shape as well as colour, so the four survive a colourblind reader and a
+greyscale screenshot, and each carries a screen-reader label.
+
+A skip is an answer, so it no longer counts as something still to do: the
+collapsed summary lists only genuinely pending votes, and the show/hide
+control says "3 answered" rather than "3 done" when some of them were skips.
+The denominator was deliberately left alone — `votesTotal` still counts every
+scheduled habit — because excluding skips would let someone reach 100% by
+skipping, and the struck-through row now explains the gap on its own.
+
+Missing data stays distinct from a missed day in the seven-day strip too:
+`isPast` separates "nothing recorded" (dashed) from "not finished yet".
+
+## 60. Graphs
+
+- Sparklines went from 76×18 to 104×26, which is enough to read a shape from.
+- A single reading draws as a dot, not a line. A flat series draws at mid
+  height. Isolated readings with gaps either side draw as dots rather than
+  vanishing.
+- With no history at all, the tile says so instead of drawing an empty axis.
+- Every chart on Progress is now tappable through to the page it came from:
+  calories and protein to `/food`, water to `/hydration`, walking and steps
+  to `/move`, vote consistency to `/habits`, weight to `/weight`.
+- Negative zero is gone from the weight tile. `buildWeightSummary` returns
+  `change: null` when there is only one reading, so one weigh-in reads
+  "Building a trend" rather than a change of zero; a change under 0.05 in the
+  displayed unit reads "No change / Nd" rather than "−0.0".
+
+## 61. Dismissing a recap
+
+The weekly recap card can be dismissed once it has been read. Dismissing sets
+`WeeklyRecap.dismissedAt` and takes the card off the dashboard only — the
+recap itself is kept and stays readable from Progress. It is tidying, not
+deleting.
+
+## 62. The figures audit
+
+`tests/sync.test.ts` is new and runs against a real database, because these
+are joins and writes rather than arithmetic. It checks, end to end:
+
+- Logging water ticks the hydration vote and marks it automatic; deleting one
+  of two entries leaves it; deleting the last withdraws it; a vote ticked by
+  hand survives having no log, because a deliberate tick is the person's own.
+- A weigh-in ticks the weight vote and withdraws it on delete; one weigh-in
+  yields `change: null`, not zero.
+- Recording a pact day ticks its vote, and the streak, successful days,
+  recorded days, money saved and items avoided all match the entries; removing
+  the record withdraws all of it.
+- The completion ring prefers votes over trackers, so the ring and the list
+  below it can never disagree, and it never invents a denominator.
+- The bell's count equals the number of unread items in the notification list,
+  before and after reading one.
+- Challenge day numbering is inclusive: `dayNumber + daysRemaining` equals
+  `totalDays`, and the first day is day one.
+
+32 checks, all passing.
+
+## 63. Calorie, protein and hydration goals
+
+The suggestion maths was already conservative: Mifflin-St Jeor, a 0.9 kg/week
+ceiling, a deficit capped at a quarter of maintenance, absolute floors of
+1,200 and 1,500 kcal, protein clamped to 60–220 g measured against goal weight
+when that is lower, water clamped to 1.8–4 L. None of that changed.
+
+Two real holes were found and closed:
+
+1. **The recalculation path ignored the caveats entirely.** Onboarding
+   correctly refuses to put a calorie target in front of a minor or someone
+   pregnant or breastfeeding — but the "your details have changed, want to
+   update your target?" offer on the Goals page passed no caveats at all, so
+   it would have offered a deficit to exactly the people the wizard had
+   protected. It now derives the same caveats.
+2. **`LOW_BMI` was declared and never computed.** The caveat existed, with a
+   message saying maintenance would be suggested instead, but nothing
+   produced it, so someone already below the healthy range who asked to lose
+   weight got a deficit. `caveatsFor` now derives it from height and weight,
+   and `suggestCalories` returns maintenance when it is present.
+
+`caveatsFor(profile, flags)` derives what it can — age from birth year, BMI
+from height and weight — so the rules hold on every path, months after the
+questions were asked, rather than only on the screen that asked them.
+Pregnancy and breastfeeding cannot be derived, so `UserPreference`
+gained `pregnantOrNursing` (additive, defaulted false, nothing rewritten) and
+a toggle on the Goals page, since a person's circumstances change after
+onboarding. While it is on, the app withholds its estimate entirely.
+
+Nothing here changes a stored goal. The recalculation is still an offer with
+a button, never an action.
+
+## 64. How this was verified
+
+- 32 new synchronisation checks against a real database; 70 energy checks,
+  up from 46.
+- The full suite: 20 + 17 + 15 + 70 + 63 + 66 + 48 + 32 + 107 + 31 + 125 + 28
+  + 84 + 11 + 73 + 6 + 57 + 32 checks, all passing.
+- 147 HTTP authorization checks against a server on a database migrated from
+  empty, confirming the new settings field and recap action opened nothing.
+- Both new migrations applied to a copy of the production-shaped database and
+  replayed from empty. Both are additive: two nullable columns, one boolean
+  with a default, one index. No data is rewritten or removed.
+- `next lint` clean, `next build` clean.
+- Driven in a real browser at 390×844: the four vote states side by side, the
+  collapsed votes summary, the More group, the notification centre, the
+  initials fallback for a missing profile picture.
+
+## 65. Still outstanding
+
+- The pregnancy toggle is self-declared and self-serve, as it should be, but
+  nothing prompts anyone to revisit it. A yearly nudge may be worth it.
+- The seven-day strip distinguishes "nothing recorded" from "not finished
+  yet", but a day that was recorded and genuinely missed looks the same as a
+  day that was partly done. A third treatment would make that clearer.
+- Dismissed recaps are reachable from Progress but there is no "undismiss";
+  the card does not come back once it has been put away.

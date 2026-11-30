@@ -200,6 +200,7 @@ export async function completeOnboarding(
       goalTargetDate: draft.goalTargetDate ? new Date(`${draft.goalTargetDate}T00:00:00.000Z`) : null,
       weeklyWeightDeltaKg: draft.weeklyWeightDeltaKg ?? null,
       calorieGoalSource: calorieSource,
+      pregnantOrNursing: draft.isPregnantOrNursing ?? false,
       dailyCalorieGoal: draft.calorieGoal && draft.calorieChoice !== 'SKIP' ? draft.calorieGoal : undefined,
       dailyProteinGoal: selected.has('PROTEIN')
         ? (draft.proteinGoal ?? suggestProtein(draft.weightKg ?? null, draft.goalWeightKg ?? null))

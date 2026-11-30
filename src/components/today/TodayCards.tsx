@@ -212,6 +212,7 @@ function RingRow({
   trend?: (number | null)[];
   over?: boolean;
 }) {
+  const hasTrend = Boolean(trend?.some((point) => point !== null));
   return (
     <div className="flex items-center gap-2.5">
       <StatRing
@@ -225,16 +226,20 @@ function RingRow({
         over={over}
       />
       <div className="min-w-0 flex-1">
-        {trend ? (
-          trend.some((value) => value !== null) ? (
-            // Wider and taller than it was: a 76×18 line was too small to
-            // read a shape from.
-            <Sparkline values={trend} category={category} width={104} height={26} />
-          ) : (
-            <p className="text-[10px] leading-snug text-slate">No history yet</p>
-          )
+        {trend && hasTrend ? (
+          // Wider and taller than it was: a 76×18 line was too small to read a
+          // shape from.
+          <Sparkline values={trend} category={category} width={104} height={26} />
         ) : null}
-        {caption ? <p className="mt-0.5 text-[10px] leading-snug text-slate">{caption}</p> : null}
+        {/* One empty-state line, not two. A tile with nothing in it used to
+            say "No history yet" and "Nothing logged yet" one under the other,
+            which is the same sentence twice. The caption is the more specific
+            of the two, so it wins. */}
+        {caption ? (
+          <p className={`text-[10px] leading-snug text-slate ${hasTrend ? 'mt-0.5' : ''}`}>{caption}</p>
+        ) : trend && !hasTrend ? (
+          <p className="text-[10px] leading-snug text-slate">No history yet</p>
+        ) : null}
       </div>
     </div>
   );
@@ -250,6 +255,38 @@ function Figure({ value, suffix }: { value: ReactNode; suffix?: ReactNode }) {
 }
 
 /* ------------------------------------------------------------------- grid */
+
+/**
+ * The four states a vote can be in, kept apart deliberately.
+ *
+ * An empty box and a skipped goal used to look identical, which made "I have
+ * not got to this yet" indistinguishable from "I decided against it today".
+ * A Tiny Win is its own thing too: it counts, but saying so as a full tick
+ * would overstate what happened.
+ */
+type VoteState = 'done' | 'tiny' | 'skipped' | 'pending';
+
+function voteState(status: string | null): VoteState {
+  if (status === 'DONE') return 'done';
+  if (status === 'TINY') return 'tiny';
+  if (status === 'SKIPPED') return 'skipped';
+  return 'pending';
+}
+
+const VOTE_LOOK: Record<VoteState, { box: string; dot: boolean; label: string; name: string }> = {
+  // Filled tick, hollow dot, struck through, empty box. Shape as well as
+  // colour, so the four states survive a colourblind reader and a greyscale
+  // screenshot.
+  done: { box: 'border-mint bg-mint text-midnight', dot: false, label: 'Done', name: 'text-cream' },
+  tiny: { box: 'border-electric text-electric', dot: true, label: 'Tiny Win', name: 'text-cream' },
+  skipped: {
+    box: 'border-hairline/25 border-dashed text-transparent',
+    dot: false,
+    label: 'Skipped',
+    name: 'text-slate line-through decoration-slate/50',
+  },
+  pending: { box: 'border-hairline/30 text-transparent', dot: false, label: 'Not yet', name: 'text-cream' },
+};
 
 export function TodayCards({
   snapshot,
@@ -373,8 +410,9 @@ export function TodayCards({
   // the hero carry them now, each in one place rather than two.
 
   /* ----------------------------------------------------------------- votes */
-  const doneHabits = snapshot.habits.filter((h) => h.status === 'DONE' || h.status === 'TINY');
-  const openHabits = snapshot.habits.filter((h) => h.status !== 'DONE' && h.status !== 'TINY');
+  const doneHabits = snapshot.habits.filter((h) => voteState(h.status) === 'done' || voteState(h.status) === 'tiny');
+  // A skip is an answer, so it does not belong in "still to do" either.
+  const openHabits = snapshot.habits.filter((h) => voteState(h.status) === 'pending');
   const shownHabits = hideDone ? openHabits : snapshot.habits;
 
   // Collapsed, the votes card becomes the three things left to do — enough
@@ -417,7 +455,9 @@ export function TodayCards({
         {isCollapsed('habits') ? (
           nextThree.length === 0 ? (
             <p className="text-[12px] font-semibold text-mint">
-              Every vote cast today. That is the whole list.
+              {doneHabits.length === snapshot.habits.length
+                ? 'Every vote cast today. That is the whole list.'
+                : 'Nothing left pending — the rest you skipped.'}
             </p>
           ) : (
             <ul className="grid gap-0.5">
@@ -447,7 +487,9 @@ export function TodayCards({
         ) : (
         <ul className="grid gap-0.5 sm:grid-cols-2">
           {shownHabits.map((habit) => {
-            const done = habit.status === 'DONE' || habit.status === 'TINY';
+            const state = voteState(habit.status);
+            const look = VOTE_LOOK[state];
+            const done = state === 'done' || state === 'tiny';
             return (
               <li key={habit.id}>
                 <button
@@ -457,20 +499,28 @@ export function TodayCards({
                   className="flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 text-left transition active:scale-[0.99] disabled:opacity-60"
                 >
                   <span
-                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 transition ${
-                      done ? 'border-mint bg-mint text-midnight' : 'border-hairline/30 text-transparent'
-                    }`}
+                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 transition ${look.box}`}
                   >
-                    <Icon name="check" size={11} strokeWidth={3.2} />
+                    {look.dot ? (
+                      <span className="h-1.5 w-1.5 rounded-full bg-electric" />
+                    ) : (
+                      <Icon name="check" size={11} strokeWidth={3.2} />
+                    )}
                   </span>
-                  <span
-                    className={`min-w-0 flex-1 truncate text-[13px] font-semibold ${
-                      done ? 'text-cream' : 'text-cream'
-                    }`}
-                  >
+                  <span className={`min-w-0 flex-1 truncate text-[13px] font-semibold ${look.name}`}>
                     {habit.name}
                   </span>
-                  {done && habit.auto ? (
+                  {/* The state in words as well as in the box. */}
+                  <span className="sr-only">{look.label}</span>
+                  {state === 'tiny' ? (
+                    <span className="shrink-0 text-[9px] font-bold uppercase tracking-wide text-electric">
+                      tiny
+                    </span>
+                  ) : state === 'skipped' ? (
+                    <span className="shrink-0 text-[9px] font-bold uppercase tracking-wide text-slate">
+                      skipped
+                    </span>
+                  ) : done && habit.auto ? (
                     <span
                       className="shrink-0 rounded px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide text-mint"
                       title="Ticked for you when you logged it"
@@ -485,15 +535,19 @@ export function TodayCards({
         </ul>
         )}
 
-        {doneHabits.length > 0 && !isCollapsed('habits') ? (
+        {snapshot.habits.length > openHabits.length && !isCollapsed('habits') ? (
           <button
             onClick={() => setHideDone((on) => !on)}
             aria-expanded={!hideDone}
             className="mt-1.5 text-[11px] font-bold text-slate transition hover:text-cream"
           >
-            {hideDone
-              ? `Show ${doneHabits.length} done`
-              : `Hide ${doneHabits.length} done`}
+            {/* "Answered" when some were skipped, because those get tucked
+                away too and calling them done would be wrong. */}
+            {(() => {
+              const answered = snapshot.habits.length - openHabits.length;
+              const word = answered === doneHabits.length ? 'done' : 'answered';
+              return hideDone ? `Show ${answered} ${word}` : `Hide ${answered} ${word}`;
+            })()}
           </button>
         ) : null}
       </section>
@@ -905,13 +959,15 @@ export function TodayCards({
     return widen;
   };
 
-  // `auto-rows-fr` plus a full-height card makes two tiles in a row the same
-  // height whatever is inside them, which is what stops the grid looking
-  // like a pile of unrelated widgets.
+  // Grid items stretch by default, so a full-height card already matches its
+  // neighbour in the same row — which is what stops the grid looking like a
+  // pile of unrelated widgets. `auto-rows-fr` was doing more than that: it
+  // made *every* row as tall as the tallest, so a one-line check-in inherited
+  // the height of the food tile and the page filled with empty space.
   const grid = (entries: typeof present) => {
     const widen = widenIn(entries);
     return (
-      <div className="grid auto-rows-fr grid-cols-2 gap-2 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
         {entries.map((entry) => (
           <div
             key={entry.key}
