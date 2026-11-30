@@ -1152,6 +1152,9 @@ model FamilyRelationship {
   role      FamilyRole
   /// Revokes access without destroying the configured permissions.
   enabled   Boolean    @default(true)
+  /// When the viewer last opened this person's dashboard, so the switcher can
+  /// mark what is new without guessing.
+  viewerSeenAt DateTime?
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
 

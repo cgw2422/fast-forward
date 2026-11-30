@@ -73,6 +73,8 @@ export type SessionUser = {
   theme: string;
   /** What to show them instead of their name, when they set one. */
   displayName: string | null;
+  /** Set when they have uploaded a profile picture. */
+  avatarKey: string | null;
   onboardingCompletedAt: Date | null;
   onboardingVersion: number;
 };
@@ -105,6 +107,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
           isActive: true,
           theme: true,
           displayName: true,
+          avatarKey: true,
           onboardingCompletedAt: true,
           onboardingVersion: true,
         },

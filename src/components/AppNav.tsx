@@ -101,14 +101,14 @@ const PARTICIPANT_TABS: Tab[] = [
 
 /**
  * Supporters have no data of their own, so the tracking tabs would all be dead
- * ends. They get the people they follow, the shared feed and their account.
+ * ends. Community is their home: the people they follow, invitations, finding
+ * more people and the shared feed, all in one place.
  */
 const SUPPORTER_TABS: Tab[] = [
-  { href: '/people', label: 'People', match: ['/people'], icon: icons.people },
   {
     href: '/community',
     label: 'Community',
-    match: ['/community', '/family-messages'],
+    match: ['/community', '/people', '/family-messages'],
     icon: icons.community,
   },
   {

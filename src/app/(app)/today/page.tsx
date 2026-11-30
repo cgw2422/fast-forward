@@ -25,6 +25,7 @@ import { firstName } from '@/lib/names';
 import { prisma } from '@/lib/prisma';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
 import { TodayDashboard } from '@/components/today/TodayDashboard';
+import { DashboardSwitcher } from '@/components/today/DashboardSwitcher';
 
 export const dynamic = 'force-dynamic';
 
@@ -265,6 +266,22 @@ async function TodayContent() {
           {firstName(ctx.user).slice(0, 1).toUpperCase()}
         </Link>
       </header>
+
+      {/* Whose dashboard to look at. Only shown once there is somebody to
+          switch to, so a solo account keeps the space. */}
+      {supporting.length > 0 ? (
+        <DashboardSwitcher
+          me={{ id: ctx.user.id, name: firstName(ctx.user), avatarKey: ctx.user.avatarKey }}
+          people={supporting.map((person) => ({
+            id: person.id,
+            name: person.name,
+            avatarKey: person.avatarKey,
+            goblinStyle: person.goblinStyle,
+            hasNews: person.hasNews,
+            newsLabel: person.newsLabel,
+          }))}
+        />
+      ) : null}
 
       <TodayDashboard
         hero={{

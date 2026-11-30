@@ -259,11 +259,11 @@ async function link(
   const granted = new Set(modules);
   // Every module gets a row, so the owner's settings screen shows the full
   // list and an ungranted module is explicitly off rather than missing.
-  for (const module of ALL_FAMILY_MODULES) {
+  for (const name of ALL_FAMILY_MODULES) {
     await tx.viewerModulePermission.upsert({
-      where: { relationshipId_module: { relationshipId: relationship.id, module } },
-      update: { enabled: granted.has(module) },
-      create: { relationshipId: relationship.id, module, enabled: granted.has(module) },
+      where: { relationshipId_module: { relationshipId: relationship.id, module: name } },
+      update: { enabled: granted.has(name) },
+      create: { relationshipId: relationship.id, module: name, enabled: granted.has(name) },
     });
   }
   return relationship;

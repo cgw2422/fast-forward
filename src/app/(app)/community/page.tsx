@@ -7,6 +7,9 @@ import { formatDate } from '@/lib/dates';
 import { preferredName } from '@/lib/names';
 import { CommunityFeed } from '@/components/community/CommunityFeed';
 import { SupportHub } from '@/components/community/SupportHub';
+import { InvitationCentre } from '@/components/community/InvitationCentre';
+import { connectionCentre } from '@/lib/connections';
+import { pendingInvitationsFor } from '@/lib/invitations';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,18 +19,76 @@ const ROLE_LABELS: Record<string, string> = {
   FAMILY_VIEWER: 'Family supporter',
 };
 
-export default async function CommunityPage() {
+export default async function CommunityPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ section?: string }>;
+}) {
   const me = await requireUser();
+  const { section } = await searchParams;
 
   // Both roles at once: a participant who also supports someone gets every
   // section that applies to them, with no mode to switch.
-  const [updates, supporting, supporters, received, unreadMessages] = await Promise.all([
-    buildFeed(me.id, me.isParticipant),
-    peopleISupport(me.id, me.timezone),
-    me.isParticipant ? mySupporters(me.id) : Promise.resolve([]),
-    encouragementReceived(me.id, 12),
-    prisma.familyMessage.count({ where: { ownerId: me.id, readAt: null } }),
-  ]);
+  const [updates, supporting, supporters, received, unreadMessages, centre, codeInvitations] =
+    await Promise.all([
+      buildFeed(me.id, me.isParticipant),
+      peopleISupport(me.id, me.timezone),
+      me.isParticipant ? mySupporters(me.id) : Promise.resolve([]),
+      encouragementReceived(me.id, 12),
+      prisma.familyMessage.count({ where: { ownerId: me.id, readAt: null } }),
+      connectionCentre(me.id),
+      pendingInvitationsFor(me.id),
+    ]);
+
+  // A request reads the same whichever side you are on; the view it is given
+  // names the other person rather than "from" and "to".
+  const asView = (
+    request: (typeof centre.incoming)[number],
+    direction: 'incoming' | 'outgoing'
+  ) => {
+    const person = direction === 'incoming' ? request.from : request.to;
+    return {
+      id: request.id,
+      kind: request.kind,
+      status: request.status,
+      message: request.message,
+      when: formatDate(request.respondedAt ?? request.createdAt, me.timezone, 'MMM d'),
+      person: {
+        id: person.id,
+        name: preferredName(person),
+        username: person.username,
+        avatarKey: person.avatarKey,
+      },
+      // Only an offer from them to you is worth naming here.
+      offers:
+        direction === 'incoming' && request.kind !== 'FOLLOW'
+          ? request.grantModules.map(
+              (module) => FAMILY_MODULE_LABELS[module as keyof typeof FAMILY_MODULE_LABELS] ?? module
+            )
+          : [],
+      direction,
+    };
+  };
+
+  const invitationCentre = (
+    <InvitationCentre
+      canShare={me.isParticipant}
+      incoming={centre.incoming.map((request) => asView(request, 'incoming'))}
+      outgoing={centre.outgoing.map((request) => asView(request, 'outgoing'))}
+      settled={centre.settled.map((request) =>
+        asView(request, request.from.id === me.id ? 'outgoing' : 'incoming')
+      )}
+      codeInvitations={codeInvitations.map((invitation) => ({
+        id: invitation.id,
+        from: preferredName(invitation.createdBy).split(' ')[0] ?? invitation.createdBy.name,
+        grants: invitation.grantModules.map(
+          (module) => FAMILY_MODULE_LABELS[module as keyof typeof FAMILY_MODULE_LABELS] ?? module
+        ),
+        linksAccount: Boolean(invitation.linkToUserId),
+        expires: formatDate(invitation.expiresAt, me.timezone, 'MMM d'),
+      }))}
+    />
+  );
 
   const feed = (
     <CommunityFeed
@@ -73,6 +134,19 @@ export default async function CommunityPage() {
         canInvite={me.isParticipant}
         unreadMessages={unreadMessages}
         feed={feed}
+        initialSection={
+          section === 'invitations' ||
+          section === 'find' ||
+          section === 'supporting' ||
+          section === 'supporters' ||
+          section === 'activity'
+            ? section
+            : null
+        }
+        invitations={{
+          node: invitationCentre,
+          waiting: centre.incoming.length + codeInvitations.length,
+        }}
         supporting={supporting.map((person) => ({
           id: person.id,
           firstName: person.name.split(' ')[0] ?? person.name,

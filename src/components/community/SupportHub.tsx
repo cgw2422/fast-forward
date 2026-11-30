@@ -9,6 +9,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Sheet } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toast';
 import { ACKNOWLEDGEMENTS, ENCOURAGEMENT_PRESETS } from '@/lib/encouragement';
+import { FindPeople } from './FindPeople';
 
 /**
  * The Community tab, in three sections: the people you support, the people
@@ -64,33 +65,41 @@ export type ReceivedView = {
   reaction: string | null;
 };
 
-type Section = 'supporting' | 'supporters' | 'activity';
+type Section = 'supporting' | 'supporters' | 'invitations' | 'activity' | 'find';
 
 export function SupportHub({
   supporting,
   supporters,
   received,
   feed,
+  invitations,
   canInvite,
   unreadMessages,
+  initialSection,
 }: {
   supporting: SupportedPersonView[];
   supporters: SupporterView[];
   received: ReceivedView[];
-  /** The existing activity feed, rendered as the third section. */
+  /** The existing activity feed, rendered as one of the sections. */
   feed: React.ReactNode;
+  /** The invitation centre, ready to render. */
+  invitations: { node: React.ReactNode; waiting: number };
   canInvite: boolean;
   unreadMessages: number;
+  /** Which section to open, when a link or a notification named one. */
+  initialSection?: Section | null;
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const [open, setOpen] = useState<Section | null>(
-    supporting.length > 0 ? 'supporting' : 'activity'
+  const [open, setOpen] = useState<Section>(
+    initialSection ??
+      (invitations.waiting > 0 ? 'invitations' : supporting.length > 0 ? 'supporting' : 'activity')
   );
   const [encouraging, setEncouraging] = useState<SupportedPersonView | null>(null);
   const [custom, setCustom] = useState('');
   const [busy, setBusy] = useState(false);
   const [managing, setManaging] = useState<SupportedPersonView | null>(null);
+  const [removing, setRemoving] = useState<SupporterView | null>(null);
 
   async function post(url: string, payload: Record<string, unknown>, success: string) {
     setBusy(true);
@@ -144,23 +153,39 @@ export function SupportHub({
     }
   }
 
-  const sections: { key: Section; label: string; count: number | null }[] = [
-    { key: 'supporting', label: 'People I support', count: supporting.length || null },
-    { key: 'supporters', label: 'My supporters', count: supporters.length || null },
-    { key: 'activity', label: 'Community activity', count: null },
+  const sections: { key: Section; label: string; count: number | null; badge?: boolean }[] = [
+    { key: 'supporting', label: 'Following', count: supporting.length || null },
+    { key: 'supporters', label: 'Supporters', count: supporters.length || null },
+    {
+      key: 'invitations',
+      label: 'Invitations',
+      count: invitations.waiting || null,
+      badge: invitations.waiting > 0,
+    },
+    { key: 'activity', label: 'Activity', count: null },
+    { key: 'find', label: 'Find people', count: null },
   ];
 
   return (
     <div className="animate-fade-up space-y-3 pb-4">
-      {/* Three sections, one open at a time: the whole tab stays one screen. */}
-      <div className="flex gap-1 rounded-xl bg-surface p-1">
+      {/* One section at a time, scrollable sideways on a narrow phone. */}
+      <div
+        className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        role="tablist"
+        aria-label="Community sections"
+      >
         {sections.map((section) => (
           <button
             key={section.key}
+            role="tab"
             onClick={() => setOpen(section.key)}
-            aria-pressed={open === section.key}
-            className={`flex-1 rounded-lg px-2 py-2 text-[11px] font-bold leading-tight transition ${
-              open === section.key ? 'bg-lime text-midnight' : 'text-slate'
+            aria-selected={open === section.key}
+            className={`shrink-0 rounded-xl px-3 py-2 text-[12px] font-bold leading-tight transition ${
+              open === section.key
+                ? 'bg-lime text-midnight'
+                : section.badge
+                  ? 'bg-lime/15 text-lime'
+                  : 'bg-surface text-slate'
             }`}
           >
             {section.label}
@@ -174,9 +199,15 @@ export function SupportHub({
         supporting.length === 0 ? (
           <div className="ff-card text-center">
             <p className="text-[13px] leading-relaxed text-slate">
-              You are not supporting anyone yet. When someone invites you to follow their
-              progress, they will appear here.
+              You are not following anyone yet. Find someone already here, or send a link to
+              someone who is not.
             </p>
+            <button
+              onClick={() => setOpen('find')}
+              className="ff-btn-primary mt-3 px-5 py-2.5 text-xs"
+            >
+              Find people
+            </button>
           </div>
         ) : (
           supporting.map((person) => (
@@ -273,10 +304,10 @@ export function SupportHub({
                   Send encouragement
                 </button>
                 <Link
-                  href={`/people?owner=${person.id}`}
+                  href={`/people/${person.id}`}
                   className="ff-btn-secondary px-4 py-3 text-[13px]"
                 >
-                  More
+                  Open
                 </Link>
               </div>
             </section>
@@ -358,9 +389,12 @@ export function SupportHub({
                 quiet changes the odds more than any feature here.
               </p>
               {canInvite ? (
-                <Link href="/settings/family" className="ff-btn-primary mt-3 inline-block px-5 py-2.5 text-xs">
-                  Invite someone
-                </Link>
+                <button
+                  onClick={() => setOpen('find')}
+                  className="ff-btn-primary mt-3 px-5 py-2.5 text-xs"
+                >
+                  Find people
+                </button>
               ) : null}
             </div>
           ) : (
@@ -391,13 +425,13 @@ export function SupportHub({
                           : 'Nothing sent yet'}
                       </p>
                     </div>
-                    <Link
-                      href="/settings/family"
-                      aria-label={`Manage what ${supporter.firstName} can see`}
+                    <button
+                      onClick={() => setRemoving(supporter)}
+                      aria-label={`Manage ${supporter.firstName}`}
                       className="p-1.5 text-slate transition hover:text-cream"
                     >
                       <Icon name="pencil" size={16} />
-                    </Link>
+                    </button>
                   </div>
                   <p className="mt-2 text-[11px] leading-relaxed text-slate">
                     {supporter.shares.length > 0
@@ -407,9 +441,12 @@ export function SupportHub({
                 </section>
               ))}
               {canInvite ? (
-                <Link href="/settings/family" className="ff-btn-secondary block w-full py-3.5 text-center">
-                  Invite someone else
-                </Link>
+                <button
+                  onClick={() => setOpen('find')}
+                  className="ff-btn-secondary w-full py-3.5 text-center"
+                >
+                  Add more people
+                </button>
               ) : null}
             </>
           )}
@@ -418,6 +455,12 @@ export function SupportHub({
 
       {/* ---------------------------------------------- community activity */}
       {open === 'activity' ? <div>{feed}</div> : null}
+
+      {/* -------------------------------------------------- invitations */}
+      {open === 'invitations' ? <div>{invitations.node}</div> : null}
+
+      {/* -------------------------------------------------- find people */}
+      {open === 'find' ? <FindPeople canBeFollowed={canInvite} /> : null}
 
       {/* -------------------------------------------- encouragement sheet */}
       <Sheet
@@ -461,6 +504,57 @@ export function SupportHub({
         ) : null}
       </Sheet>
 
+      {/* ------------------------------------------------ one supporter */}
+      <Sheet
+        open={removing !== null}
+        onClose={() => setRemoving(null)}
+        title={removing ? `${removing.firstName} supports you` : 'Supporter'}
+      >
+        {removing ? (
+          <div className="space-y-4">
+            <p className="text-[13px] leading-relaxed text-slate">
+              They can see: {removing.shares.length > 0 ? removing.shares.join(', ') : 'nothing yet'}
+              . Choose exactly what that is in Family View, or remove them here.
+            </p>
+            <Link
+              href="/settings/family"
+              className="ff-btn-primary block w-full py-3.5 text-center"
+              onClick={() => setRemoving(null)}
+            >
+              Change what they can see
+            </Link>
+            <button
+              disabled={busy}
+              onClick={async () => {
+                const done = await post(
+                  '/api/connections',
+                  { action: 'remove_follower', userId: removing.id },
+                  `${removing.firstName} no longer follows you`
+                );
+                if (done) setRemoving(null);
+              }}
+              className="ff-btn-secondary w-full py-3.5"
+            >
+              Remove {removing.firstName}
+            </button>
+            <button
+              disabled={busy}
+              onClick={async () => {
+                const done = await post(
+                  '/api/connections',
+                  { action: 'block', userId: removing.id },
+                  `${removing.firstName} is blocked`
+                );
+                if (done) setRemoving(null);
+              }}
+              className="ff-btn-ghost w-full py-2 text-xs text-coral"
+            >
+              Block them instead
+            </button>
+          </div>
+        ) : null}
+      </Sheet>
+
       {/* -------------------------------------------- manage relationship */}
       <Sheet
         open={managing !== null}
@@ -477,16 +571,37 @@ export function SupportHub({
               disabled={busy}
               onClick={async () => {
                 const done = await post(
-                  '/api/family',
-                  { action: 'stop_supporting', ownerId: managing.id },
+                  '/api/connections',
+                  { action: 'unfollow', userId: managing.id },
                   `You no longer follow ${managing.firstName}`
                 );
                 if (done) setManaging(null);
               }}
-              className="ff-btn-secondary w-full py-3.5 text-coral"
+              className="ff-btn-secondary w-full py-3.5"
             >
               Stop following {managing.firstName}
             </button>
+
+            <div className="border-t border-hairline/[0.08] pt-4">
+              <p className="mb-2 text-[11px] leading-relaxed text-slate">
+                Blocking ends it in both directions and stops either of you finding or asking the
+                other again. Nothing either of you has already written is deleted.
+              </p>
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  const done = await post(
+                    '/api/connections',
+                    { action: 'block', userId: managing.id },
+                    `${managing.firstName} is blocked`
+                  );
+                  if (done) setManaging(null);
+                }}
+                className="ff-btn-secondary w-full py-3 text-coral"
+              >
+                Block {managing.firstName}
+              </button>
+            </div>
           </div>
         ) : null}
       </Sheet>

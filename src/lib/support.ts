@@ -230,12 +230,94 @@ export async function encouragementReceived(ownerId: string, limit = 20): Promis
 }
 
 /**
+ * Everything the supporter-facing dashboard shows about one person.
+ *
+ * Built from the same `resolveAccess` scope as everywhere else, so a section
+ * they did not share is not fetched, not returned and not rendered. Weight,
+ * photos, food, vitals and journals have no branch here at all.
+ */
+export async function supporterView(viewerId: string, ownerId: string, timezone: string) {
+  const scope = await resolveAccess(viewerId, ownerId);
+  if (!scope || scope.isSelf) return null;
+
+  const [person, snapshot, sent, received, relationship] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: ownerId },
+      select: { id: true, name: true, displayName: true, username: true, avatarKey: true },
+    }),
+    getFamilySnapshot(scope, timezone),
+    prisma.familyMessage.findMany({
+      where: { ownerId, senderId: viewerId },
+      select: ENCOURAGEMENT_SELECT,
+      orderBy: { createdAt: 'desc' },
+      take: 6,
+    }),
+    // What they have sent back, so a conversation reads as one.
+    prisma.familyMessage.findMany({
+      where: { ownerId: viewerId, senderId: ownerId },
+      select: ENCOURAGEMENT_SELECT,
+      orderBy: { createdAt: 'desc' },
+      take: 3,
+    }),
+    prisma.familyRelationship.findFirst({
+      where: { ownerId, viewerId },
+      select: { id: true, createdAt: true, viewerSeenAt: true },
+    }),
+  ]);
+  if (!person) return null;
+
+  // Their shared updates, honouring the visibility they chose for each.
+  const updates = scope.modules.has('TIMELINE')
+    ? await prisma.participantUpdate.findMany({
+        where: { authorId: ownerId, visibility: { in: ['EVERYONE', 'SUPPORTERS'] } },
+        select: { id: true, body: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+      })
+    : [];
+
+  return {
+    person,
+    scope,
+    modules: [...scope.modules],
+    pacts: snapshot.pacts,
+    achievements: snapshot.achievements,
+    habits: snapshot.habits,
+    votes: snapshot.votesTotal > 0 ? { cast: snapshot.votesCast, total: snapshot.votesTotal } : null,
+    walkMinutes: snapshot.walkMinutes,
+    latestRuck: snapshot.latestRuck,
+    updates,
+    encouragementSent: sent.map(toEncouragement),
+    encouragementReceived: received.map(toEncouragement),
+    since: relationship?.createdAt ?? null,
+    lastSeen: relationship?.viewerSeenAt ?? null,
+    relationshipId: relationship?.id ?? null,
+  };
+}
+
+/** Marks this person's dashboard as seen, so the switcher dot can clear. */
+export async function markSupporterViewSeen(viewerId: string, ownerId: string) {
+  await prisma.familyRelationship.updateMany({
+    where: { ownerId, viewerId },
+    data: { viewerSeenAt: new Date() },
+  });
+}
+
+/**
  * A compact version for the Today dashboard: the people supported, whether
  * each has anything new, and nothing else. Kept deliberately small so the
  * dashboard does not grow another full section.
  */
 export async function supportStrip(viewerId: string, timezone: string) {
-  const people = await peopleISupport(viewerId, timezone);
+  const [people, seen] = await Promise.all([
+    peopleISupport(viewerId, timezone),
+    prisma.familyRelationship.findMany({
+      where: { viewerId, enabled: true },
+      select: { ownerId: true, viewerSeenAt: true },
+    }),
+  ]);
+  const seenAt = new Map(seen.map((row) => [row.ownerId, row.viewerSeenAt]));
+
   return people.map((person) => {
     const pact = person.pacts[0] ?? null;
     const latestMilestone = person.pacts
@@ -243,10 +325,21 @@ export async function supportStrip(viewerId: string, timezone: string) {
       .sort((a, b) => b.earnedAt.getTime() - a.earnedAt.getTime())[0];
     const latestAchievement = person.achievements[0] ?? null;
 
+    // Something new since this supporter last looked. Never "new" on a first
+    // visit for things that happened before they were connected.
+    const lastSeen = seenAt.get(person.id) ?? null;
+    const newestWin = [
+      ...person.pacts.flatMap((p) => p.milestones.map((m) => m.earnedAt)),
+      ...person.achievements.map((a) => a.unlockedAt),
+    ].sort((a, b) => b.getTime() - a.getTime())[0];
+    const hasNews = Boolean(newestWin && (!lastSeen || newestWin > lastSeen));
+
     return {
       id: person.id,
       name: person.name.split(' ')[0] ?? person.name,
       avatarKey: person.avatarKey,
+      hasNews,
+      newsLabel: hasNews ? 'A new shared win' : null,
       streak: pact ? pact.currentStreak : null,
       unitOfTime: pact ? pact.unitOfTime : ('day' as const),
       goblinStyle: pact ? pact.goblinStyle : null,
