@@ -1373,3 +1373,152 @@ One deliberate limitation: milestone labels earned before this work keep their
 old wording, including "50 Avoided" on a pact now measured in minutes.
 Rewriting them would be rewriting history, and the figures behind them are
 unchanged.
+
+---
+
+# Part six — following people, without going through settings
+
+**Commits:** `3021511`, `82a0252`, `e7d471b`, `207c370`
+**Scope:** 39 files, +3,865 / −498 lines
+**Tests:** `npm test` passes **833 checks** (57 new), plus **147** HTTP
+authorization checks against a throwaway database.
+
+## 45. The complaint, and what was actually wrong
+
+Seeing somebody you support took three taps into Profile. Underneath that
+were two deeper problems: invitations were built only for bringing *new*
+people to the app — a code, a link, a signup — so there was no way to reach
+somebody already here; and the only ask available was "watch me".
+
+## 46. Connecting two accounts that both exist
+
+`ConnectionRequest` covers three asks, kept deliberately separate because
+they mean different things:
+
+| | What it means | Who decides what is shared |
+| --- | --- | --- |
+| **Request to follow** | I want to support you | You do |
+| **Invite to follow me** | Would you support me | I do |
+| **Request mutual support** | Both at once | Each of us, for our own side |
+
+Accepting creates the same `FamilyRelationship` rows the rest of the app
+already reads, so there is one sharing model rather than a second social
+system beside it. Mutual support is added to an existing relationship by
+filling in the missing half — nothing is removed and rebuilt, and the half
+that already worked keeps its permissions until its owner changes them.
+
+The rule that does not bend: **a request grants nothing by itself**, and the
+person whose data it is chooses what is shared. The sender can offer their
+own side; they can never help themselves to the other.
+
+**Finding people** works three ways, each respecting a different setting: a
+handle or a name finds only people who chose to be findable, and an email
+has to be exact — a partial match would make this an address harvester. No
+email address is ever returned, only used to match. A new Profile section
+holds the handle and both switches, with the distinction written on it:
+being found is not being followed.
+
+**Blocking** ends everything in both directions — relationships and open
+requests — and stops either person finding or asking the other again.
+Unblocking makes them findable again; it does not restore the sharing.
+
+## 47. The switcher
+
+Today now opens with a row of faces: you, everybody you follow, and Add
+people. Tapping one opens their dashboard immediately. A coral ring and dot
+mean a win they shared since you last looked, cleared by opening it — which
+is a recorded fact (`viewerSeenAt`), not a guess.
+
+It is a **view switcher, not an account switcher**. The page it opens has no
+write path at all, resolves the same permission scope as everything else,
+and says "view only" on its header. There is no code path from it to editing
+another person's records, and the HTTP suite checks that the page 404s for
+anyone without a live relationship — before a request, after a block, and in
+the direction that was never granted.
+
+## 48. The supporter dashboard
+
+A real dashboard rather than a dropdown and a list: their goblin and pact
+with the goal in their own words, the week at a glance, four-week
+consistency, shared milestones and achievements, today's votes, walk and
+tiny wins, their rucking and challenge day where shared, what they have
+posted, a prominent **Send encouragement** button, and the encouragement
+already sent between you — both directions, so it reads as a conversation.
+
+A section they did not share is **absent, not locked**: the query for it
+never runs. Weight, progress photos, food, vitals and journals have no
+branch in this page at all, and the footer says so plainly.
+
+The old `/people` dropdown redirects into the new pages, and the dashboard
+it used was deleted rather than left to rot beside its replacement.
+
+## 49. Community as the hub
+
+Five sections, scrollable sideways on a phone: **Following**, **Supporters**,
+**Invitations** (badged when something waits), **Activity**, **Find people**.
+Nothing everyday goes through Profile any more. The invitation centre holds
+incoming requests, the older code invitations addressed to this account,
+what you have asked and can cancel, and what came of everything already
+answered. Accepting opens a sheet that says what the other person will be
+able to see *before* anything is granted.
+
+Managing a connection lives where the person is: unfollow and block from the
+people you follow, remove or block from your supporters, and a link to
+choose exactly what each supporter sees.
+
+## 50. Invitation links, for people who already have an account
+
+Opening an invitation link when you already have an account used to be a
+dead end: the signup form refused the email it already knew, and a signed-in
+visitor was redirected to a dashboard with the code thrown away.
+
+The code now travels. "Sign in" under the signup form carries it, signing in
+lands on the invitation rather than the dashboard, and a signed-in visitor
+goes straight to it. Redeeming adds the connection to the account they
+already have — **no second account, no second onboarding**, nothing of theirs
+changed. Add People offers the two things side by side: find existing
+members, or send a link to somebody who is not here yet.
+
+## 51. Notifications
+
+Follow requests, supporter invitations and acceptances, encouragement, and
+milestones or achievements shared by somebody you follow. Each is a separate
+switch, all default on, all off-able. A shared win reads the same permission
+the dashboard does — a pact milestone needs the pacts grant, an achievement
+needs the milestones one — so a notification can never announce something
+the person could not already see. A failed notification never fails the
+thing it was announcing.
+
+## 52. How this was verified
+
+- **57 new checks against a real database** covering search and
+  discoverability, the three asks, who may accept, decline or cancel, what a
+  block ends, that mutual support adds the missing half rather than
+  rebuilding the pair (exactly two relationship rows, and the existing side
+  keeps its permissions), and that leaving works from either side.
+- **147 HTTP checks**, 24 of them new: a signed-out search refused, a
+  one-character search finding nobody, no email in any result, nobody finding
+  themselves, asking granting nothing until accepted, a stranger unable to
+  accept or cancel somebody else's request, the dashboard opening only after
+  acceptance and closing again after a block, the blocked person unable to
+  re-ask or to unblock themselves, and a handle belonging to one account.
+- **Browser runs across the account shapes**: participant-only,
+  supporter-only, dual-role and mutual support — searching, asking,
+  accepting, declining, cancelling, the switcher, the supporter dashboard,
+  sending encouragement from it, and an invitation link redeemed by an
+  account that already existed. No weight, food or private figure appeared on
+  a supporter's side at any point.
+- **`tsc --noEmit`, `next lint` and `next build`** clean; the connections
+  migration is additive and idempotent like the others.
+
+## 53. Still outstanding
+
+Unchanged: no Railway credentials here, so the live deploy cannot be driven
+or verified from this container; backup availability on the live database
+cannot be confirmed; and WebKit is not installed, so Safari's own engine
+remains untested.
+
+One deliberate limit: push notifications are only delivered where the person
+has turned reminders on and the server has VAPID keys. Everything a
+notification would announce is also in the invitation centre or on the
+dashboard, so a missed push never loses anything.

@@ -1,6 +1,7 @@
 import 'server-only';
 import { prisma } from './prisma';
 import { logTimeline } from './timeline';
+import { notifySharedWin } from './connection-notify';
 
 /**
  * Unlocks are idempotent — the unique index does the deduping, so callers can
@@ -28,6 +29,13 @@ export async function unlockAchievement(params: {
     title: params.label,
     detail: 'Achievement unlocked',
   });
+  // Anybody they share milestones with hears about it, if they asked to.
+  // Failing to notify must never fail the unlock itself.
+  await notifySharedWin(params.userId, {
+    label: params.label,
+    message: 'Achievement unlocked',
+    key: `achievement:${params.key}`,
+  }).catch(() => undefined);
   return params.label;
 }
 
