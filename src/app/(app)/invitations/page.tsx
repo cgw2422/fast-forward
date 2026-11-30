@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/auth';
-import { pendingInvitationsFor } from '@/lib/invitations';
+import { peekInvitation, pendingInvitationsFor } from '@/lib/invitations';
+import { RedeemInvite } from '@/components/RedeemInvite';
 import { formatDate } from '@/lib/dates';
 import { PageHeader } from '@/components/PageHeader';
 import { EmptyState } from '@/components/ui/Card';
@@ -8,9 +9,19 @@ import { InvitationList } from '@/components/InvitationList';
 
 export const dynamic = 'force-dynamic';
 
-export default async function InvitationsPage() {
+export default async function InvitationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ code?: string }>;
+}) {
   const user = await requireUser();
-  const invitations = await pendingInvitationsFor(user.id);
+  const { code } = await searchParams;
+
+  const [invitations, link] = await Promise.all([
+    pendingInvitationsFor(user.id),
+    // A link somebody followed here, redeemable against this account.
+    code ? peekInvitation(code) : null,
+  ]);
 
   const challengeNames = new Map<string, string>();
   const challengeIds = invitations.map((i) => i.challengeId).filter((id): id is string => Boolean(id));
@@ -24,8 +35,27 @@ export default async function InvitationsPage() {
 
   return (
     <>
-      <PageHeader title="Invitations" subtitle="Yours to accept or decline" backHref="/profile" />
-      {invitations.length === 0 ? (
+      <PageHeader title="Invitations" subtitle="Yours to accept or decline" backHref="/community" />
+
+      {link ? (
+        <div className="pb-3">
+          <RedeemInvite
+            code={code as string}
+            from={link.invitedBy.split(' ')[0] ?? link.invitedBy}
+            kind={link.kind}
+            grants={[]}
+          />
+        </div>
+      ) : code ? (
+        <div className="ff-card mb-3 border-coral/30 bg-coral/[0.06]">
+          <p className="text-sm font-semibold text-coral">
+            That invitation is invalid, expired, or already used.
+          </p>
+          <p className="mt-1 text-xs text-slate">Ask whoever sent it for a fresh link.</p>
+        </div>
+      ) : null}
+
+      {invitations.length === 0 && !link ? (
         <EmptyState icon="✉️" message="Nothing waiting for you right now." />
       ) : (
         <InvitationList

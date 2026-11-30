@@ -10,10 +10,16 @@ export default async function SignupPage({
 }: {
   searchParams: Promise<{ invite?: string }>;
 }) {
-  const user = await getSessionUser();
-  if (user) redirect(user.isParticipant ? '/today' : '/people');
-
   const { invite: code } = await searchParams;
+  const user = await getSessionUser();
+  // Already signed in: the code is what they came for, so take them to it
+  // rather than dropping them on a dashboard and losing it.
+  if (user) {
+    redirect(
+      code ? `/invitations?code=${encodeURIComponent(code)}` : user.isParticipant ? '/today' : '/community'
+    );
+  }
+
   const invitation = code ? await peekInvitation(code) : null;
 
   return (

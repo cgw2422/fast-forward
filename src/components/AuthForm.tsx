@@ -50,7 +50,13 @@ export function AuthForm({
       return;
     }
 
-    router.push(invite && invite.kind !== 'PARTICIPANT' ? '/people' : '/today');
+    // Signing in with an invitation in hand goes to the invitation, not to
+    // the dashboard: the code is why they are here.
+    if (!isSignup && invite?.code) {
+      router.push(`/invitations?code=${encodeURIComponent(invite.code)}`);
+    } else {
+      router.push(invite && invite.kind !== 'PARTICIPANT' ? '/community' : '/today');
+    }
     router.refresh();
   }
 
@@ -139,10 +145,16 @@ export function AuthForm({
           {isSignup ? (
             <>
               Already have an account?{' '}
-              <Link href="/login" className="font-bold text-lime">
+              {/* The code travels with them, so signing in still redeems it. */}
+              <Link
+                href={invite?.code ? `/login?invite=${encodeURIComponent(invite.code)}` : '/login'}
+                className="font-bold text-lime"
+              >
                 Sign in
               </Link>
             </>
+          ) : invite ? (
+            'Sign in and the invitation is waiting for you.'
           ) : (
             'Fast Forward is invite-only. Ask someone to send you a link.'
           )}

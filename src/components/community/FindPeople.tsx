@@ -127,6 +127,26 @@ export function FindPeople({ canBeFollowed }: { canBeFollowed: boolean }) {
 
   return (
     <div className="space-y-3">
+      {/* Two ways to add somebody, said plainly, because they are different
+          things: one needs an account, the other creates one. */}
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-2xl border border-lime/30 bg-lime/[0.06] px-3 py-2.5">
+          <div className="text-[13px] font-bold text-lime">Find existing members</div>
+          <p className="mt-0.5 text-[11px] leading-snug text-slate">
+            They already use Fast Forward
+          </p>
+        </div>
+        <Link
+          href="/settings/family"
+          className="rounded-2xl border border-hairline/[0.12] bg-surface px-3 py-2.5 transition active:scale-[0.99]"
+        >
+          <span className="block text-[13px] font-bold text-cream">Invite someone new</span>
+          <span className="mt-0.5 block text-[11px] leading-snug text-slate">
+            Send them a sign-up link
+          </span>
+        </Link>
+      </div>
+
       <div className="ff-card">
         <label htmlFor="find-people" className="ff-label mb-1.5 block">
           Find someone already here
